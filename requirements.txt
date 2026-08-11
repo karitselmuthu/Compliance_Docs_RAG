@@ -1,0 +1,48 @@
+# PDF Parsing (compliance docs are .txt by default; kept for scanned/PDF sources)
+pdfplumber==0.11.4
+
+# Embeddings & Vector Store
+openai>=1.40.0
+chromadb>=0.6.0
+
+# LLM
+anthropic>=0.34.0
+
+# API
+fastapi>=0.112.0
+uvicorn[standard]>=0.30.5
+python-multipart>=0.0.9
+aiofiles>=23.0.0
+
+# Data Validation
+pydantic>=2.8.2
+pydantic-settings>=2.4.0
+
+# Utilities
+python-dotenv>=1.0.1
+loguru>=0.7.2
+tenacity>=8.5.0
+
+# Chunking strategies (src/ingestion/chunking_strategies.py)
+langchain-text-splitters>=0.3.0
+numpy>=1.26.0
+# sentence-transformers is NOT listed here: only the "semantic" and "late"
+# strategies need it, imported lazily inside _embedder() so every other
+# strategy (and the whole rest of this app) works without it. Install it
+# only if you actually use one of those two:
+#   pip install "sentence-transformers>=2.3.1"
+
+# Langflow integration (Flow 1-5 call this service over HTTP)
+# langflow itself is NOT listed here on purpose: `pip install -r
+# requirements.txt` resolves this whole file as one graph, and plain pip
+# hits `error: resolution-too-deep` on langflow's ~20 hard-required
+# integration bundles — putting it in this file would break every other
+# install in it too. Install it separately, after this file:
+#   uv pip install langflow==1.11.2
+# uv's resolver handles the graph pip can't. See docs/LANGFLOW_SETUP.md.
+requests>=2.31.0
+
+# Testing
+pytest>=8.3.2
+pytest-asyncio>=0.23.8
+httpx>=0.27.0

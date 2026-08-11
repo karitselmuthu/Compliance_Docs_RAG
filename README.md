@@ -1,0 +1,200 @@
+# Compliance_Docs_RAG
+
+A Retrieval-Augmented Generation (RAG) system for compliance documentation —
+billing policies, operational procedures, regulatory requirements — that
+answers natural-language questions with source-cited, hallucination-checked
+responses. Built on ChromaDB + OpenAI embeddings + Claude, with optional
+Langflow flows on top of the REST API.
+
+---
+
+## Project Structure
+
+```
+Compliance_Docs_RAG/
+├── src/
+│   ├── ingestion/
+│   │   ├── pdf_loader.py          # load_pdf() for PDFs, load_txt() for compliance .txt files
+│   │   ├── preprocessor.py        # Clean & normalize text
+│   │   ├── chunker.py             # Default header-aware chunker + bridge to the 10 strategies
+│   │   ├── chunking_strategies.py # 10 selectable chunking strategies (fixed, semantic, hybrid, ...)
+│   │   └── validator.py           # Metadata + content validation before ingestion
+│   ├── embedding/
+│   │   ├── embedder.py            # OpenAI text-embedding-3-small
+│   │   └── vector_store.py        # ChromaDB wrapper
+│   ├── retrieval/
+│   │   ├── retriever.py           # Cosine search + similarity threshold
+│   │   └── reranker.py            # Keyword-boost reranker
+│   ├── generation/
+│   │   ├── prompt_builder.py      # Compliance system prompt (cite sources, no hallucination)
+│   │   ├── llm_client.py          # Anthropic Messages API (claude-sonnet-4-6)
+│   │   ├── compliance_engine.py   # Orchestrates retrieve→rerank→generate→guardrails
+│   │   └── citation_formatter.py  # Parses/validates [Source: doc_id vX.Y] citations
+│   ├── guardrails/
+│   │   └── hallucination_check.py # Embedding-similarity check per response sentence
+│   ├── api/
+│   │   ├── main.py                # FastAPI app entry point
+│   │   ├── routes.py              # /api/v1/{ingest,query,health,config}
+│   │   └── models.py              # Request/response schemas
+│   └── utils/
+│       ├── config.py              # Env config (pydantic-settings)
+│       ├── logger.py              # Loguru logging
+│       └── doc_metadata.py        # DocMetadata/ChunkMetadata + header parsing
+├── data/
+│   ├── raw/                       # Compliance .txt documents (sample: FEE-407.txt)
+│   ├── processed/
+│   └── vector_db/                 # Persisted ChromaDB store
+├── langflow_flows/                # Exported Langflow flow JSON (see its README)
+├── tests/                         # pytest — validator, citation_formatter, compliance_engine
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── API_REFERENCE.md
+│   ├── USAGE_GUIDE.md
+│   └── LANGFLOW_SETUP.md
+├── requirements.txt
+├── .env.example
+└── README.md
+```
+
+---
+
+## Data Flow
+
+### Ingestion (`POST /api/v1/ingest`)
+
+```
+.txt file + metadata
+    │
+    ▼
+[validator.py]        ← required fields, category, date format
+    │
+    ▼
+[pdf_loader.load_txt] ← strip header, read body
+    │
+    ▼
+[validator.py]        ← UTF-8, non-empty, size cap
+    │
+    ▼
+[preprocessor.py]     ← normalize noise/dates/currency
+    │
+    ▼
+[chunker.py]          ← header-aware chunks by default, or any of 10
+    │                    strategies via chunking_strategy (see /api/v1/strategies)
+    │
+    ▼
+[embedder.py] → [vector_store.py]   ← ChromaDB persisted to data/vector_db/
+```
+
+### Query (`POST /api/v1/query`)
+
+```
+question
+    │
+    ▼
+[retriever.py]        ← embed → ChromaDB search → threshold filter
+    │
+    ▼
+[reranker.py]          ← keyword-boost rerank, top 5
+    │
+    ▼
+[prompt_builder.py] → [llm_client.py]   ← Claude generates a cited answer
+    │
+    ▼
+[hallucination_check.py]  ← flag unsupported sentences
+    │
+    ▼
+[citation_formatter.py]   ← validate citations, score confidence
+    │
+    ▼
+{response, citations[], confidence, hallucination_flags[], sources[]}
+```
+
+Full detail: `docs/ARCHITECTURE.md`.
+
+---
+
+## Tech Stack
+
+| Layer        | Tool                                  |
+|--------------|----------------------------------------|
+| Ingestion    | `.txt` header parser + `pdfplumber` (PDF, optional) |
+| Embeddings   | `text-embedding-3-small` (OpenAI)     |
+| Vector DB    | `ChromaDB` (local persistence)        |
+| LLM          | `claude-sonnet-4-6` (Anthropic)       |
+| API          | `FastAPI` + `uvicorn`                 |
+| Flows        | `Langflow` (optional, see docs/LANGFLOW_SETUP.md) |
+| Validation   | `Pydantic v2`                         |
+| Testing      | `pytest`                              |
+
+---
+
+## Setup
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt    # backend only — no Langflow yet
+cp .env.example .env               # fill in ANTHROPIC_API_KEY, OPENAI_API_KEY
+python -m uvicorn src.api.main:app --reload --port 8000
+
+# When you're ready to build Langflow flows (docs/LANGFLOW_SETUP.md):
+uv pip install langflow==1.11.2    # not plain pip — see that doc for why
+```
+
+Full walkthrough (ingest → query → interpret results → Langflow): `docs/USAGE_GUIDE.md`.
+
+---
+
+## Quick Test
+
+```bash
+curl -X POST http://localhost:8000/api/v1/ingest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "file_path": "./data/raw/FEE-407.txt",
+    "document_id": "FEE-407",
+    "category": "BILLING",
+    "effective_date": "2026-08-11",
+    "version": "1.0"
+  }'
+
+curl -X POST http://localhost:8000/api/v1/query \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What is the late payment fee?"}'
+
+curl http://localhost:8000/api/v1/health
+curl http://localhost:8000/api/v1/config
+```
+
+Interactive API docs: `http://localhost:8000/docs`
+
+## API Endpoints
+
+| Method | Endpoint            | Description                              |
+|--------|----------------------|-------------------------------------------|
+| POST   | `/api/v1/ingest`    | Validate, chunk, embed, and store a document (optional `chunking_strategy`) |
+| POST   | `/api/v1/query`     | Ask a natural-language question           |
+| GET    | `/api/v1/health`    | Health check                              |
+| GET    | `/api/v1/config`    | Active configuration (chunk size, models, thresholds) |
+| GET    | `/api/v1/strategies`| The 10 available chunking strategies, with descriptions and defaults |
+
+Full request/response examples: `docs/API_REFERENCE.md`.
+
+---
+
+## Compliance Rules Enforced
+
+1. **Cite sources** — `[Source: doc_id vX.Y]` on every claim; validated against the chunks actually retrieved.
+2. **No hallucination** — embedding-similarity check flags response sentences unsupported by any retrieved chunk.
+3. **Exact terminology / show formulas / flag ambiguity** — enforced via the system prompt (`prompt_builder.py`); not independently code-checked.
+4. **Confidence scoring** — HIGH (2+ distinct cited docs), MEDIUM (1), LOW (0 or nothing retrieved).
+
+## Running Tests
+
+```bash
+source .venv/bin/activate
+python -m pytest tests/ -q
+```
+
+Every non-trivial module also has a standalone self-check:
+`python -m src.<module.path>` (e.g. `python -m src.ingestion.chunker`).
