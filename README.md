@@ -1,4 +1,5 @@
 # Compliance_Docs_RAG
+[![Top language](https://img.shields.io/github/languages/top/karitselmuthu/Compliance_Docs_RAG?style=flat-square)](https://github.com/karitselmuthu/Compliance_Docs_RAG/languages)
 
 A Retrieval-Augmented Generation (RAG) system for compliance documentation —
 billing policies, operational procedures, regulatory requirements — that
