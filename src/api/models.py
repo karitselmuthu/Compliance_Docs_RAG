@@ -30,7 +30,10 @@ class IngestResponse(BaseModel):
 
 class QueryRequest(BaseModel):
     query: str = Field(..., description="Compliance question")
-    session_id: Optional[str] = None
+    session_id: Optional[str] = Field(
+        None, pattern=r"^[A-Za-z0-9_-]{1,64}$",
+        description="Conversation id: follow-ups are rewritten from this session's history (in-process memory)",
+    )
     doc_id: Optional[str] = Field(None, description="Restrict search to a single document")
     top_k: Optional[int] = Field(None, description="Top K chunks to retrieve")
 
@@ -42,6 +45,7 @@ class QueryResponse(BaseModel):
     hallucination_flags: list[str] = []
     sources: list[str] = []
     reflection: list[str] = []
+    standalone_query: Optional[str] = None
     query: str
 
 

@@ -16,8 +16,8 @@ merged, but the live benchmark hasn't been run yet.
 | 16 | Multi-step | Done, benchmark pending | `retrieval/multi_step.py` | `RETRIEVAL_MODE=multi_step` |
 | 11 | Knowledge-enhanced | Done, benchmark pending | `retrieval/knowledge.py`, `knowledge/compliance_glossary.json` | `KNOWLEDGE_EXPANSION=true` |
 | 3 | Graph | Done, benchmark pending | `retrieval/graph.py` | `GRAPH_EXPANSION=true` |
-| 10 | Contextual retrieval | Planned | | |
-| 5 | Memory-augmented | Planned | | |
+| 10 | Contextual retrieval | Done, benchmark pending | `generation/memory.py` (`contextualize`) | pass `session_id` to `/query` |
+| 5 | Memory-augmented | Done, benchmark pending | `generation/memory.py` (`SessionMemory`) | pass `session_id` to `/query` |
 | 2 | Agentic | Planned | | |
 | 7 | Federated | Planned | | |
 | 8 | Streaming | Planned | | |
@@ -134,3 +134,26 @@ Applied in leaf modes, so adaptive and multi_step inherit it without double expa
 
 **Benchmark: pending.** Run `run_eval.py --modes standard,graph`. Watch "both docs in top-3" on two-policy
 questions, and whether expansion adds chunks to unanswerable questions that already reach the LLM.
+
+## 10 · Contextual retrieval and 5 · Memory-augmented
+
+Both work through sessions: pass `session_id` (`[A-Za-z0-9_-]{1,64}`, validated) to `/query`.
+
+- **Memory** (`SessionMemory`): each session keeps its last `MEMORY_MAX_TURNS` (5) turns: question, standalone form,
+  answer, and the chunk ids used. "Not found" turns count too. Sessions are isolated by id, capped at
+  `MEMORY_MAX_SESSIONS` (oldest evicted), held in-process (lost on restart, not shared across workers).
+- **Contextual retrieval** (`contextualize`): when a session has history and the question looks like a follow-up
+  (pronouns such as *it/that/they*, *and…/what about…*, or 4 words or fewer), the fast model rewrites it into a
+  standalone question from the last 3 turns. Retrieval **and** answering use the rewritten question, and the
+  response returns it as `standalone_query`.
+- **Memory-augmented retrieval:** for a follow-up, the previous turn's chunks are re-scored against the standalone
+  question and merged after the fresh hits if they clear `LEXICAL_RESCUE_FLOOR` (marked `memory: true`).
+
+The answer model never sees raw conversation history, only the standalone question and real chunks, so citations
+still point only at policies.
+
+(The chunking strategy named `context` covers the other meaning of "contextual retrieval": chunks embedded with
+document context.)
+
+**Benchmark: pending.** Run `run_eval.py --conversations`: 5 two-turn conversations whose follow-ups only make sense
+with the first turn ("And what if there's a legal hold on one?").

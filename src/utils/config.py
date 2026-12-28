@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # at least this. Raw-query searches only (not HyDE passages).
     lexical_rescue_floor: float = 0.2
 
+    # Conversation memory (per session_id, in-process) for contextual rewriting and memory retrieval
+    memory_max_turns: int = 5
+    memory_max_sessions: int = 1000
+
     # Self-reflective loop (src/generation/self_rag.py): assess evidence, refine the query once,
     # verify claims and regenerate once. Off by default; costs up to 4 extra fast-model calls.
     self_rag: bool = False

@@ -58,3 +58,13 @@ LABELED = [
     ("Annual leave?", [], "unanswerable"),
     ("Loan interest rate?", [], "unanswerable"),
 ]
+
+# Two-turn conversations for contextual retrieval + memory: (first question, follow-up, expected doc for follow-up).
+# The follow-up only makes sense with the first turn's context.
+CONVERSATIONS = [
+    ("How long are closed complaint records kept?", "And what if there's a legal hold on one?", ["REC-001"]),
+    ("Who must approve temporary privileged access?", "How long does it last?", ["IAM-001"]),
+    ("When is the backup complaint register activated?", "Does that change the acknowledgement deadline?", ["BCP-001", "CMP-001"]),
+    ("What are the three data classifications?", "Where must the most sensitive ones be stored?", ["DAT-001"]),
+    ("What must happen before live data goes to a vendor?", "Can they run a pilot meanwhile?", ["VEN-001"]),
+]
