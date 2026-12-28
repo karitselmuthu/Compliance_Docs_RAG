@@ -26,6 +26,7 @@ LABELED = [
     ("When can we bin old complaint files?", ["REC-001"], "lay"),
     ("A company wants an account but we can't confirm the director is allowed to sign. What do we do?", ["KYC-002"], "lay"),
     ("The fraud alerts queue is down. Who do I tell?", ["AML-001"], "lay"),
+    ("The queue for fraud alerts is unavailable. Who should be notified?", ["AML-001"], "lay"),
     # --- needs two policies ---
     ("The complaint portal has been down for 35 minutes. Where should staff record a new complaint and when is acknowledgement due?", ["BCP-001", "CMP-001"], "multi"),
     ("Does a portal outage give us extra time to acknowledge complaints?", ["BCP-001", "CMP-001"], "multi"),

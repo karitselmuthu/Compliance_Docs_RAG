@@ -224,7 +224,7 @@ rerun at its own `HYDE_SIMILARITY_THRESHOLD=0.45`.
 | Recall@1 / MRR (answerable) | 1.00 / 1.000 | 1.00 / 1.000 | 1.00 / 1.000 |
 | Unanswerable correctly answered "Not found" | 11/11 | 11/11 | 11/11 |
 | …stopped by the similarity threshold | 7/11 | **0/11** | **8/11** |
-| Chunks sent to the LLM per answerable question | 4.3 | 7.7 | 1.7 |
+| Chunks sent to the LLM per answerable question (after top-5 rerank) | 3.6 | 5.0 | 1.7 |
 | Citations valid | 131/131 | 134/134 | 124/124 |
 | Retrieval latency p50 | 0.39 s | 5.43 s | 5.45 s |
 
