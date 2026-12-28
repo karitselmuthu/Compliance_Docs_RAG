@@ -1,6 +1,6 @@
 """Common retrieval benchmark against the real vector DB (docs/HYDE_EVALUATION.md).
 
-Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest] [--modes standard,hyde,adaptive] [--conversations] [--freshness]
+Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest] [--modes standard,hyde,adaptive] [--conversations] [--freshness] [--multimodal]
 
 Every mode answers the same labeled questions through the full pipeline (rerank, LLM, guardrails).
 For adaptive mode the route the router chose is recorded per question.
@@ -194,7 +194,34 @@ def run_freshness():
     print(f"  'Not found' after remove: {'not found in provided documents' in r.response.lower()}")
 
 
+def run_multimodal():
+    """Index the synthetic multimodal PDFs, ask table/chart questions, then remove them again."""
+    from labeled_set import MULTIMODAL
+
+    from src.embedding.vector_store import delete_document
+    from src.ingestion.multimodal import ingest_pdf
+
+    pdfs = sorted((ROOT / "data/multimodal").glob("*.pdf"))
+    print("\n=== multimodal (text + table + image chunks) ===")
+    try:
+        for pdf in pdfs:
+            print(f"  indexed {pdf.name}: {[c.metadata['modality'] for c in ingest_pdf(pdf)]}")
+        engine, ok = ComplianceEngine(), 0
+        for q, doc, must, modality in MULTIMODAL:
+            r = engine.query(q)
+            hit = doc in r.sources and must.lower() in r.response.lower()
+            ok += hit
+            print(f"  [{'ok' if hit else 'XX'}] ({modality}) {q}  ->  {r.response[:90]!r}")
+        print(f"  answered from the right table/figure: {ok}/{len(MULTIMODAL)}")
+    finally:
+        for doc in {d for _, d, _, _ in MULTIMODAL}:
+            delete_document(doc)  # keep the benchmark corpus unchanged
+
+
 if __name__ == "__main__":
+    if "--multimodal" in sys.argv:
+        run_multimodal()
+        sys.exit(0)
     if "--freshness" in sys.argv:
         run_freshness()
         sys.exit(0)

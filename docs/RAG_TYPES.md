@@ -1,8 +1,18 @@
 # RAG types in this repo
 
-All 16 RAG types live in this repository. Each is opt-in through `.env` and benchmarked with the common
-benchmark (`evaluation/hyde/run_eval.py --modes ...`). "Benchmark: pending" means the code and offline tests are
-merged, but the live benchmark hasn't been run yet.
+All 16 RAG types live in this repository. Each is opt-in through `.env` (or a request field) and has a ready-to-run
+benchmark in `evaluation/hyde/run_eval.py`. "Benchmark: pending" means the code and offline tests are merged, but
+the live benchmark hasn't been run yet.
+
+**Running the pending benchmarks** (live API calls):
+
+```bash
+.venv/bin/python -m src.retrieval.federated --sync      # once, for federated
+.venv/bin/python evaluation/hyde/run_eval.py             # all retrieval strategies (--modes a,b to pick)
+.venv/bin/python evaluation/hyde/run_eval.py --conversations   # contextual + memory
+.venv/bin/python evaluation/hyde/run_eval.py --freshness       # streaming
+.venv/bin/python evaluation/hyde/run_eval.py --multimodal      # multimodal (self-cleaning)
+```
 
 | # | RAG type | Status | Where | Enable |
 |---|---|---|---|---|
@@ -22,7 +32,7 @@ merged, but the live benchmark hasn't been run yet.
 | 7 | Federated | Done, benchmark pending | `retrieval/federated.py`, `knowledge/federation.json` | `RETRIEVAL_MODE=federated` + `role` on `/query` |
 | 8 | Streaming | Done, benchmark pending | `ingestion/watcher.py` | `STREAMING_WATCH=true` or `python -m src.ingestion.watcher` |
 | 9 | Open-domain QA | Done, benchmark pending | `generation/open_domain.py` | `OPEN_DOMAIN=fallback` or `always` |
-| 6 | Multimodal | Planned | | |
+| 6 | Multimodal | Done, benchmark pending | `ingestion/multimodal.py`, `data/multimodal/` | `python -m src.ingestion.multimodal <pdf>` |
 
 ## 14 · Self-RAG (self-reflective loop)
 
@@ -252,3 +262,29 @@ with the same `OPENAI_API_KEY`.
 
 **Benchmark: pending.** Run `run_eval.py --modes standard,open_domain`. Expect external answers on the unanswerable
 questions (e.g. SAR thresholds, sanctions lists) and **none** on answerable ones.
+
+## 6 · Multimodal (text, tables and images from PDFs)
+
+`ingestion/multimodal.py` indexes three kinds of chunk per PDF, each with `modality` and `page_number` metadata:
+
+| Modality | How |
+|---|---|
+| `text` | page text from the existing `load_pdf` (pdfplumber) |
+| `table` | each table as `Header: value; Header: value` rows, so every cell is embedded with its column name |
+| `image` | each image cropped from the page (pdfplumber + pypdfium2) and described by the vision model (`REFLECTION_MODEL` with `input_image`), which lists every label and value shown |
+
+All three are text chunks, with the description standing in for the image, so every retrieval mode, the reranker,
+the guardrails and the citations work unchanged. Re-ingesting a PDF replaces its chunks.
+Run: `python -m src.ingestion.multimodal data/multimodal/*.pdf`.
+
+**Synthetic corpus** (`evaluation/multimodal/make_corpus.py`, fictional, committed in `data/multimodal/`):
+- `FEE-101` Customer Fee Schedule: the fees are in a ruled table. Its cells are also in the PDF text layer, but
+  flattened; the table chunk keeps the structure.
+- `OPS-102` Complaint Volume Monitoring: quarterly complaint counts exist **only** as pixels in a bar chart, so only
+  the image description can answer "which quarter had the most complaints?".
+
+PDFs are generated with a ~70-line standard-library PDF writer (`ingestion/pdf_writer.py`: text, ruled tables, RGB
+images), so no new dependency is needed.
+
+**Benchmark: pending.** `run_eval.py --multimodal` indexes both PDFs, asks 3 table and 3 chart questions, then
+removes the PDFs so the main benchmark corpus is unchanged.

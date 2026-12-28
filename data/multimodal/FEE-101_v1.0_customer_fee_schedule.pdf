@@ -1,0 +1,74 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1806 >>
+stream
+BT /F1 16 Tf 50 790 Td (FEE-101 - Customer Fee Schedule) Tj ET
+BT /F1 10 Tf 50 760 Td (Policy ID: FEE-101) Tj ET
+BT /F1 10 Tf 50 745 Td (Organisation: Cedar Vale Financial \(fictional\)) Tj ET
+BT /F1 10 Tf 50 730 Td (Version: 1.0) Tj ET
+BT /F1 10 Tf 50 715 Td (Status: Active) Tj ET
+BT /F1 10 Tf 50 700 Td (Effective date: 2026-04-01) Tj ET
+BT /F1 10 Tf 50 685 Td (Dataset: Synthetic training policy) Tj ET
+BT /F1 10 Tf 50 670 Td (Owner: Pricing Committee) Tj ET
+BT /F1 11 Tf 50 645 Td (1. Scope) Tj ET
+BT /F1 11 Tf 50 629 Td (This policy sets the fees charged on personal current accounts.) Tj ET
+BT /F1 11 Tf 50 613 Td (2. Requirements) Tj ET
+BT /F1 11 Tf 50 597 Td (Charge only the fees in the schedule below, at the amounts shown, and apply) Tj ET
+BT /F1 11 Tf 50 581 Td (the waivers listed. Staff may not invent or vary fees.) Tj ET
+50 535 190 20 re S
+BT /F1 10 Tf 54 541 Td (Fee) Tj ET
+240 535 130 20 re S
+BT /F1 10 Tf 244 541 Td (Amount) Tj ET
+370 535 170 20 re S
+BT /F1 10 Tf 374 541 Td (Waiver) Tj ET
+50 515 190 20 re S
+BT /F1 10 Tf 54 521 Td (Late payment fee) Tj ET
+240 515 130 20 re S
+BT /F1 10 Tf 244 521 Td (GBP 25) Tj ET
+370 515 170 20 re S
+BT /F1 10 Tf 374 521 Td (Once per 12 months) Tj ET
+50 495 190 20 re S
+BT /F1 10 Tf 54 501 Td (Returned payment fee) Tj ET
+240 495 130 20 re S
+BT /F1 10 Tf 244 501 Td (GBP 15) Tj ET
+370 495 170 20 re S
+BT /F1 10 Tf 374 501 Td (None) Tj ET
+50 475 190 20 re S
+BT /F1 10 Tf 54 481 Td (Card replacement fee) Tj ET
+240 475 130 20 re S
+BT /F1 10 Tf 244 481 Td (GBP 10) Tj ET
+370 475 170 20 re S
+BT /F1 10 Tf 374 481 Td (First replacement free) Tj ET
+50 455 190 20 re S
+BT /F1 10 Tf 54 461 Td (Paper statement fee) Tj ET
+240 455 130 20 re S
+BT /F1 10 Tf 244 461 Td (GBP 2 per month) Tj ET
+370 455 170 20 re S
+BT /F1 10 Tf 374 461 Td (Customers over 70) Tj ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> /XObject <<  >> >> /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000001937 00000 n 
+0000002079 00000 n 
+0000002136 00000 n 
+trailer
+<< /Size 6 /Root 5 0 R >>
+startxref
+2185
+%%EOF
