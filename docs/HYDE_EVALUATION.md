@@ -87,6 +87,7 @@ ran through the real reranker, LLM, hallucination check and citation formatter.
 | …of which stopped by the similarity threshold (no LLM call) | 7/11 | **0/11** |
 | Mean top score: answerable / unanswerable | 0.508 / 0.165 | 0.615 / **0.410** |
 | Chunks above threshold per answerable question | 4.3 | 7.7 |
+| Chunks sent to the LLM per answerable question (after top-5 rerank) | 3.6 | 5.0 |
 | Hallucination flags (all 40) | 25 | 22 |
 | Citations valid | 131/131 | 134/134 |
 | Confidence HIGH / MEDIUM / LOW | 7 / 21 / 12 | 7 / 21 / 12 |
@@ -107,10 +108,18 @@ ran through the real reranker, LLM, hallucination check and citation formatter.
    "Not found in provided documents.", and REC-001 explicitly excludes loan records. This is the case the
    "embed, never cite" design exists for.
 4. **Cost:** one extra LLM call per query, about 5 s added to retrieval latency (roughly 14× slower), and about
-   1.8× more chunks in the answer prompt.
+   1.4× more chunks in the answer prompt (5.0 vs 3.6; 7.7 vs 4.3 clear the threshold before the top-5 rerank cap).
 5. Hallucination flag counts (25 vs 22) and confidence levels are effectively the same. Both modes abstained on one
    answerable question ("The fraud alerts queue is down. Who do I tell?") even though AML-001 ranked first, so that
    is a generation issue, not a retrieval one.
+   **Fixed (2026-12-28):** the word "fraud" was the trigger. AML-001 covers transaction-monitoring alerts and never
+   says "fraud", and the prompt only allowed a full answer or "Not found". Prompt rule 7 (`prompt_builder.py`) now has
+   the model answer when the question uses a different name for a covered subject and state the mapping ("Note: The
+   documents don't use the term …"). It still returns "Not found" for uncovered or explicitly excluded subjects, and for
+   specific facts that aren't stated. Rerun with an added "fraud" regression question (41 total): answerable 30/30 in
+   both modes (was 28/29), unanswerable "Not found" still 11/11, recall unchanged. Hallucination flags 31 / 24
+   (standard / hyde), up from 25 / 22. The changes are mixed in both directions and look like sampling noise, but the
+   mapping note can pick up a flag of its own because the detector can't find it in the source text.
 
 **Threshold re-tuning.** The same results, scored at different thresholds:
 
@@ -144,6 +153,7 @@ Same corpus, questions and models. Standard mode is unchanged at 0.3.
 | Unanswerable correctly answered "Not found" | 11/11 | 11/11 | 11/11 |
 | …of which stopped by the threshold (no LLM call) | 7/11 | 0/11 | **8/11** |
 | Chunks above threshold per answerable question | 4.3 | 7.7 | **1.7** |
+| Chunks sent to the LLM per answerable question (after top-5 rerank) | 3.6 | 5.0 | **1.7** |
 | Lowest top score among answerable questions | 0.38 | 0.49 | 0.47 |
 | Hallucination flags (all 40) | 25 | 22 | 22 |
 | Citations valid | 132/132 | 134/134 | 124/124 |
@@ -154,7 +164,8 @@ Same corpus, questions and models. Standard mode is unchanged at 0.3.
 - The 3 unanswerable questions that still get through are near misses on adjacent policies. Two are loan and payment
   record retention, which REC-001 explicitly excludes, and one is a SAR filing threshold, near AML-001. The answer
   prompt correctly returned "Not found" for all three.
-- HyDE now sends far fewer chunks to the LLM (1.7 vs 4.3 per question) without losing any two-policy question.
+- HyDE now sends 1.7 chunks to the LLM per question, vs 3.6 in standard mode and 5.0 (the rerank cap) for HyDE at 0.3,
+  without losing any two-policy question.
 - **The margin is thin.** The weakest answerable question scored 0.47, only 0.02 above the cut-off. A larger or
   noisier corpus could push real answers below 0.45, so re-tune with held-out questions before relying on HyDE.
 - Run-to-run differences (citations 124 vs 134, confidence 6/22/12 vs 7/21/12) are LLM sampling noise.
