@@ -60,7 +60,7 @@ Same caveat as embeddings — Ollama support isn't built. Swap `_call_llm` in
 ### Retrieval mode (optional HyDE)
 
 ```env
-RETRIEVAL_MODE=standard    # or: hyde
+RETRIEVAL_MODE=standard    # or: hyde, adaptive (HyDE only when standard isn't confident)
 ```
 
 `hyde` asks the LLM for a short hypothetical policy passage and searches with

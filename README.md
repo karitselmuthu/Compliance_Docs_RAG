@@ -28,7 +28,7 @@ Compliance_Docs_RAG/
 │   │   ├── embedder.py            # OpenAI text-embedding-3-small
 │   │   └── vector_store.py        # ChromaDB wrapper
 │   ├── retrieval/
-│   │   ├── retriever.py           # Cosine search + similarity threshold (standard | hyde)
+│   │   ├── retriever.py           # Cosine search + threshold; standard | hyde | adaptive router
 │   │   ├── hyde.py                # HyDE: embed an LLM-written hypothetical passage (search only)
 │   │   └── reranker.py            # Keyword-boost reranker
 │   ├── generation/
@@ -202,6 +202,7 @@ Set `RETRIEVAL_MODE` in `.env` (default `standard`):
 |---|---|---|
 | `standard` | The user's question | none |
 | `hyde` | A short policy-style passage the LLM writes for the question | One LLM call per query (~150 output tokens) |
+| `adaptive` | Per query: the question if standard search is confident (top score ≥ `ADAPTIVE_CONFIDENCE`, 0.45) or names a policy ID, otherwise a HyDE passage | HyDE call only for escalated questions |
 
 HyDE helps when users phrase questions in plain language but the policies use formal terms.
 The hypothetical passage is used **only to search**. It is never returned, never sent to the

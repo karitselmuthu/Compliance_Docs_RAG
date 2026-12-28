@@ -72,3 +72,59 @@ def test_rescue_applies_on_hyde_fallback(store, monkeypatch):
     monkeypatch.setattr(retriever, "hyde_search_text", lambda q: q)
     hits = retriever.retrieve("When is the backup register used?", mode="hyde")
     assert [h["metadata"]["doc_id"] for h in hits] == ["BCP-001"]
+
+
+# --- adaptive router -------------------------------------------------------
+
+@pytest.fixture
+def routed(monkeypatch):
+    """Record which modes the router ran; standard returns a hit at `std_top`, hyde returns `hyde_hits`."""
+    calls, state = [], {"std_top": 0.6, "hyde_hits": []}
+
+    def fake_retrieve(query, top_k=None, doc_id=None, mode=None):
+        calls.append(mode)
+        if mode == "standard":
+            return [{"id": "s", "score": state["std_top"], "metadata": {"doc_id": "STD"}}] if state["std_top"] else []
+        return state["hyde_hits"]
+
+    monkeypatch.setattr(retriever.settings, "adaptive_confidence", 0.45)
+    real_retrieve = retriever.retrieve
+    monkeypatch.setattr(retriever, "retrieve", fake_retrieve)
+    return calls, state, real_retrieve
+
+
+def test_router_keeps_confident_standard_and_skips_hyde(routed):
+    calls, state, _ = routed
+    hits, route = retriever.route_and_retrieve("Who approves privileged access?")
+    assert route == "standard" and calls == ["standard"]
+    assert hits[0]["metadata"]["doc_id"] == "STD"
+
+
+def test_router_escalates_weak_standard_to_hyde(routed):
+    calls, state, _ = routed
+    state["std_top"] = 0.38
+    state["hyde_hits"] = [{"id": "h", "score": 0.6, "metadata": {"doc_id": "HYDE"}}]
+    hits, route = retriever.route_and_retrieve("Someone needs admin rights. Who signs off?")
+    assert route == "hyde" and calls == ["standard", "hyde"]
+    assert hits[0]["metadata"]["doc_id"] == "HYDE"
+
+
+def test_router_trusts_empty_hyde_result(routed):
+    """Escalated queries take HyDE's verdict, so its stricter threshold can stop unanswerable ones."""
+    calls, state, _ = routed
+    state["std_top"] = 0.35  # weak standard hit
+    hits, route = retriever.route_and_retrieve("What is the dress code?")
+    assert route == "hyde" and hits == []
+
+
+def test_router_sends_policy_ids_to_standard(routed):
+    calls, state, _ = routed
+    state["std_top"] = 0.2  # even when weak, no HyDE for exact IDs
+    _, route = retriever.route_and_retrieve("What does AML-001 say about escalation?")
+    assert route == "standard:doc-id" and calls == ["standard"]
+
+
+def test_adaptive_mode_goes_through_router(routed):
+    calls, state, real_retrieve = routed
+    hits = real_retrieve("Who approves privileged access?", mode="adaptive")
+    assert calls == ["standard"] and hits[0]["metadata"]["doc_id"] == "STD"

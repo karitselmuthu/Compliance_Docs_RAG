@@ -44,7 +44,10 @@ class Settings(BaseSettings):
     hyde_reasoning_effort: str | None = "none"  # None = model default
     hyde_max_tokens: int = 300  # passage is 80-150 words
     # "standard" embeds the query; "hyde" embeds an LLM-written hypothetical passage
-    retrieval_mode: Literal["standard", "hyde"] = "standard"
+    retrieval_mode: Literal["standard", "hyde", "adaptive"] = "standard"
+    # adaptive mode: keep the cheap standard result when its top score reaches this,
+    # otherwise escalate the query to HyDE (see docs/HYDE_EVALUATION.md, "Adaptive router")
+    adaptive_confidence: float = 0.45
 
     # API
     api_host: str = "0.0.0.0"

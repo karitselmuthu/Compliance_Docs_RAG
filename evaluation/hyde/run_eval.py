@@ -1,6 +1,9 @@
-"""Standard vs HyDE evaluation against the real vector DB (docs/HYDE_EVALUATION.md).
+"""Common retrieval benchmark against the real vector DB (docs/HYDE_EVALUATION.md).
 
-Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest]
+Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest] [--modes standard,hyde,adaptive]
+
+Every mode answers the same labeled questions through the full pipeline (rerank, LLM, guardrails).
+For adaptive mode the route the router chose is recorded per question.
 
 --ingest indexes data/raw/*.txt through the real /ingest route first (already-ingested
 versions are skipped). Makes ~3 OpenAI calls per question per mode; needs OPENAI_API_KEY.
@@ -28,7 +31,7 @@ from src.generation.compliance_engine import ComplianceEngine  # noqa: E402
 from src.retrieval import retriever  # noqa: E402
 from src.retrieval.hyde import hyde_search_text  # noqa: E402
 
-MODES = ("standard", "hyde")
+MODES = ["standard", "hyde", "adaptive"]  # overridden by --modes
 OUT = ROOT / "data/processed/hyde_eval_results.json"
 CATEGORY = {"AML": "REGULATORY", "KYC": "REGULATORY", "REC": "REGULATORY", "CMP": "PROCEDURE", "CRD": "PROCEDURE"}
 
@@ -59,7 +62,10 @@ retriever.hyde_search_text = _recording_hyde
 def run_case(case, mode):
     q, expected, cat = case
     t0 = time.perf_counter()
-    hits = retriever.retrieve(q, top_k=10, mode=mode)
+    if mode == "adaptive":
+        hits, route = retriever.route_and_retrieve(q, top_k=10)
+    else:
+        hits, route = retriever.retrieve(q, top_k=10, mode=mode), mode
     latency = time.perf_counter() - t0
     docs = list(dict.fromkeys(h["metadata"]["doc_id"] for h in hits))
     ranks = [docs.index(d) + 1 for d in expected if d in docs]
@@ -67,7 +73,7 @@ def run_case(case, mode):
     engine = ComplianceEngine(retrieve_fn=lambda *a, **k: hits)  # real rerank/LLM/guardrails, cached hits
     res = engine.query(q)
     return {
-        "q": q, "cat": cat, "mode": mode, "expected": expected, "docs": docs,
+        "q": q, "cat": cat, "mode": mode, "route": route, "expected": expected, "docs": docs,
         "top_score": hits[0]["score"] if hits else None, "first_rank": min(ranks) if ranks else None,
         "all_in_top3": bool(expected) and all(d in docs[:3] for d in expected),
         "latency": latency, "response": res.response, "confidence": res.confidence,
@@ -88,8 +94,10 @@ def summarize(rows):
         ans = [x for x in r if x["expected"]]
         una = [x for x in r if not x["expected"]]
         print(f"\n=== {mode} ===")
-        for label, sub in [("all answerable", ans)] + [(c, [x for x in ans if x["cat"] == c]) for c in ("policy", "lay", "multi")]:
+        for label, sub in [("all answerable", ans)] + [(c, [x for x in ans if x["cat"] == c]) for c in ("policy", "lay", "multi", "short")]:
             n = len(sub)
+            if not n:
+                continue
             r1 = sum(x["first_rank"] == 1 for x in sub) / n
             r3 = sum(x["first_rank"] is not None and x["first_rank"] <= 3 for x in sub) / n
             mrr = sum(1 / x["first_rank"] for x in sub if x["first_rank"]) / n
@@ -99,6 +107,12 @@ def summarize(rows):
         print(f"  empty retrievals (answerable) = {sum(not x['docs'] for x in ans)}/{len(ans)}")
         print(f"  answered (not abstained), answerable = {sum(not x['abstained'] for x in ans)}/{len(ans)}")
         print(f"  abstained correctly, unanswerable = {sum(x['abstained'] for x in una)}/{len(una)}")
+        print(f"  unanswerable stopped before the LLM = {sum(not x['docs'] for x in una)}/{len(una)}")
+        print(f"  chunks sent to the LLM per answerable (top-5 rerank) = {sum(min(len(x['docs']), 5) for x in ans) / len(ans):.1f}")
+        if mode == "adaptive":
+            from collections import Counter
+            routes = Counter(x["route"] for x in r)
+            print("  routes: " + ", ".join(f"{k}={v}" for k, v in sorted(routes.items())))
         print(f"  mean top score: answerable={statistics.mean(x['top_score'] or 0 for x in ans):.3f}"
               f"  unanswerable={statistics.mean(x['top_score'] or 0 for x in una):.3f}")
         print(f"  hallucination flags total = {sum(x['halluc_flags'] for x in r)}  "
@@ -109,6 +123,8 @@ def summarize(rows):
 
 
 if __name__ == "__main__":
+    if "--modes" in sys.argv:
+        MODES[:] = sys.argv[sys.argv.index("--modes") + 1].split(",")
     if "--ingest" in sys.argv:
         print("Ingesting:")
         ingest()

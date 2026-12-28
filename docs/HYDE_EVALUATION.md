@@ -256,6 +256,37 @@ In the full rerun, HyDE retrieval latency dropped from 5.45 s to **1.94 s** p50 
 thinner:** the weakest answerable HyDE score fell from 0.47 to 0.46, only 0.01 above the 0.45 cut-off. Re-tune
 `HYDE_SIMILARITY_THRESHOLD` if `HYDE_MODEL` changes, because the passage style moves the scores.
 
+## Adaptive router (`RETRIEVAL_MODE=adaptive`)
+
+`route_and_retrieve()` in `retriever.py` picks a strategy per question:
+
+1. The question names a policy ID (e.g. `AML-001`) → **standard**, since HyDE would dilute the exact identifier.
+2. Standard search runs. If its top score is at least `ADAPTIVE_CONFIDENCE` (0.45) → **standard** result.
+3. Otherwise → **HyDE**, and HyDE's result is final, including when its stricter threshold leaves it empty.
+
+Common benchmark (50 questions: 35 answerable incl. 5 very short, 15 unanswerable; full pipeline):
+
+| | standard | hyde | adaptive |
+|---|---|---|---|
+| Answerable: Recall@1 / answered | 1.00 · 35/35 | 1.00 · 35/35 | 0.97 · 34/35 |
+| Unanswerable correctly answered "Not found" | 15/15 | 15/15 | 15/15 |
+| …stopped before the LLM | 5/15 | **12/15** | 11/15 |
+| Chunks sent to the LLM per answerable question | 3.3 | 1.6 | 3.0 |
+| Retrieval p50, all / answerable only | **0.32 s** / — | 1.91 s / — | 1.98 s / **0.35 s** |
+| Hallucination flags · valid citations | 38 · 187/187 | 38 · 173/173 | 34 · 175/175 |
+
+**Routes:** escalated to HyDE for 0/13 policy-wording questions, 1/6 two-policy, 9/11 everyday-wording, 5/5 short and
+12/15 unanswerable. Real questions mostly stay on the fast path (answerable p50 0.35 s, the same as standard), while
+adaptive keeps almost all of HyDE's safety: 11/15 unanswerable stopped before the LLM, versus 5/15 for standard.
+
+**The one miss** ("Legal hold rules?") is HyDE variance, not routing. Its passage scored just under 0.45, while pure
+HyDE mode cleared it by only 0.0003 with a different passage. A fallback to standard when the dense and BM25 top
+chunks agree would have recovered it, but it also sent 4 unanswerable questions to the LLM, so it was rejected.
+Follow-up: re-tune `HYDE_SIMILARITY_THRESHOLD` from the score distribution over repeated HyDE runs, not a single run.
+
+**Recommendation:** `adaptive` is the better default once that re-tuning is done: standard speed on real questions,
+close to HyDE's filtering on unanswerable ones. Until then `standard` remains the default.
+
 ## Known limits / tuning knobs
 
 - **Similarity threshold**: scores from a passage embedding are distributed differently from scores
