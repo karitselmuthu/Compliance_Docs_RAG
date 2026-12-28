@@ -118,3 +118,20 @@ def get_corpus() -> tuple[list[str], list[str]]:
     """All chunk ids and texts, for in-process keyword indexes."""
     data = _get_collection().get(include=["documents"])
     return data["ids"], data["documents"]
+
+
+def hits_for_ids(query: str, ids: list[str], where: dict | None = None) -> list[dict]:
+    """Hits for specific chunk ids (e.g. BM25-only candidates) with a real cosine distance to the query."""
+    if not ids:
+        return []
+    data = _get_collection().get(ids=ids, where=where, include=["documents", "metadatas", "embeddings"])
+    if not data["ids"]:
+        return []
+    q = embed_query(query)
+    q_norm = sum(x * x for x in q) ** 0.5
+    hits = []
+    for i, chunk_id in enumerate(data["ids"]):
+        e = data["embeddings"][i]
+        cos = sum(a * b for a, b in zip(q, e)) / (q_norm * sum(x * x for x in e) ** 0.5)
+        hits.append({"id": chunk_id, "text": data["documents"][i], "metadata": data["metadatas"][i], "distance": 1 - cos})
+    return hits

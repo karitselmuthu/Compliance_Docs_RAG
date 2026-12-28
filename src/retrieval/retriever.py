@@ -4,6 +4,7 @@ import re
 
 from src.embedding.vector_store import query_similar
 from src.retrieval import bm25
+from src.retrieval.hybrid import hybrid_candidates
 from src.retrieval.hyde import hyde_search_text
 from src.retrieval.knowledge import expand_query
 from src.retrieval.multi_step import multi_step_retrieve
@@ -61,7 +62,7 @@ def retrieve(
         query:   The user's question.
         top_k:   Number of chunks to return (defaults to settings.top_k_results).
         doc_id:  Optional — restrict search to a single document.
-        mode:    "standard" | "hyde" | "adaptive" | "multi_step" (defaults to settings.retrieval_mode).
+        mode:    "standard" | "hyde" | "adaptive" | "multi_step" | "hybrid" (defaults to settings.retrieval_mode).
                  HyDE only changes the text that is embedded for search; the
                  hypothetical passage is never returned. Callers must still
                  rerank and answer with the original query. "adaptive" picks
@@ -81,7 +82,7 @@ def retrieve(
         hits, route = route_and_retrieve(query, top_k, doc_id)
         logger.info(f"Adaptive route: {route} ({len(hits)} hits) for query='{query[:60]}'")
         return hits
-    if mode not in ("standard", "hyde"):
+    if mode not in ("standard", "hyde", "hybrid"):
         raise ValueError(f"Unknown retrieval mode: {mode!r}")
     if settings.knowledge_expansion:  # leaf modes only, so adaptive/multi_step never expand twice
         query = expand_query(query)
@@ -92,7 +93,10 @@ def retrieve(
         settings.hyde_similarity_threshold if search_text != query else settings.similarity_threshold
     )
 
-    hits = query_similar(search_text, n_results=k, where=where)
+    if mode == "hybrid":
+        hits = hybrid_candidates(search_text, k, where)  # RRF order; raw question, so standard threshold
+    else:
+        hits = query_similar(search_text, n_results=k, where=where)
 
     # Convert cosine distance → similarity score (0-1)
     for hit in hits:
