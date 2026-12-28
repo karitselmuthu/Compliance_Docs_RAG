@@ -31,7 +31,7 @@ from src.generation.compliance_engine import ComplianceEngine  # noqa: E402
 from src.retrieval import retriever  # noqa: E402
 from src.retrieval.hyde import hyde_search_text  # noqa: E402
 
-MODES = ["standard", "hyde", "adaptive", "self_rag"]  # overridden by --modes
+MODES = ["standard", "hyde", "adaptive", "self_rag", "multi_step"]  # overridden by --modes
 OUT = ROOT / "data/processed/hyde_eval_results.json"
 CATEGORY = {"AML": "REGULATORY", "KYC": "REGULATORY", "REC": "REGULATORY", "CMP": "PROCEDURE", "CRD": "PROCEDURE"}
 

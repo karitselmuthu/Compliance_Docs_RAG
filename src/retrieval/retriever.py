@@ -5,6 +5,7 @@ import re
 from src.embedding.vector_store import query_similar
 from src.retrieval import bm25
 from src.retrieval.hyde import hyde_search_text
+from src.retrieval.multi_step import multi_step_retrieve
 from src.utils.config import settings
 from src.utils.logger import logger
 
@@ -59,7 +60,7 @@ def retrieve(
         query:   The user's question.
         top_k:   Number of chunks to return (defaults to settings.top_k_results).
         doc_id:  Optional — restrict search to a single document.
-        mode:    "standard" | "hyde" | "adaptive" (defaults to settings.retrieval_mode).
+        mode:    "standard" | "hyde" | "adaptive" | "multi_step" (defaults to settings.retrieval_mode).
                  HyDE only changes the text that is embedded for search; the
                  hypothetical passage is never returned. Callers must still
                  rerank and answer with the original query. "adaptive" picks
@@ -73,6 +74,8 @@ def retrieve(
     where = {"doc_id": doc_id} if doc_id else None
 
     mode = mode or settings.retrieval_mode
+    if mode == "multi_step":
+        return multi_step_retrieve(query, retrieve, k, doc_id)
     if mode == "adaptive":
         hits, route = route_and_retrieve(query, top_k, doc_id)
         logger.info(f"Adaptive route: {route} ({len(hits)} hits) for query='{query[:60]}'")

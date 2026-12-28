@@ -13,7 +13,7 @@ merged, but the live benchmark hasn't been run yet.
 | — | Adaptive router | Done, benchmarked | `retriever.route_and_retrieve()` | `RETRIEVAL_MODE=adaptive` |
 | 13 | Hybrid | Partial: BM25 rescue | `retrieval/bm25.py` | always on for raw-question searches |
 | 14 | Self-RAG (self-reflective loop) | Done, benchmark pending | `generation/self_rag.py` | `SELF_RAG=true` |
-| 16 | Multi-step | Planned | | |
+| 16 | Multi-step | Done, benchmark pending | `retrieval/multi_step.py` | `RETRIEVAL_MODE=multi_step` |
 | 11 | Knowledge-enhanced | Planned | | |
 | 3 | Graph | Planned | | |
 | 10 | Contextual retrieval | Planned | | |
@@ -47,3 +47,25 @@ answer call in the worst case.
 
 **Benchmark: pending.** Run `evaluation/hyde/run_eval.py --modes standard,self_rag`. Watch whether the judge wrongly
 rejects answerable questions ("answered" below 35/35) and the end-to-end latency it adds.
+
+## 16 · Multi-step (query decomposition)
+
+`RETRIEVAL_MODE=multi_step` (`retrieval/multi_step.py`):
+
+1. **Gate:** only questions that look multi-part (`and`, `;`, or more than one `?`) are decomposed. Others are
+   retrieved as is, with no extra call.
+2. **Decompose:** the fast model splits the question into standalone sub-questions, at most
+   `MULTI_STEP_MAX_SUBQUESTIONS` (3). A bad reply falls back to the original question.
+3. **Bounded retrieval:** one retrieval per sub-question with `MULTI_STEP_BASE_MODE` (standard, hyde or adaptive;
+   never multi_step, so there's no recursion).
+4. **Merge:** round-robin across sub-questions, so each one's best chunk survives the top-k cut; duplicates dropped.
+
+Reranking and answering still use the original question. Combine with `SELF_RAG=true` for a further assessed
+retry.
+
+**Known gap:** questions that span two policies without a conjunction ("Does a portal outage give us extra time
+to acknowledge complaints?") aren't decomposed. Plain retrieval already ranks both policies in the top 3 on the
+benchmark.
+
+**Benchmark: pending.** Run `run_eval.py --modes standard,multi_step`. Watch the two-policy questions ("both docs in
+top-3") and the extra latency on decomposed questions.
