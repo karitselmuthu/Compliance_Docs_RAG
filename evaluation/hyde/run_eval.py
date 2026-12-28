@@ -1,6 +1,6 @@
 """Common retrieval benchmark against the real vector DB (docs/HYDE_EVALUATION.md).
 
-Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest] [--modes standard,hyde,adaptive]
+Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest] [--modes standard,hyde,adaptive] [--conversations]
 
 Every mode answers the same labeled questions through the full pipeline (rerank, LLM, guardrails).
 For adaptive mode the route the router chose is recorded per question.
@@ -146,7 +146,27 @@ def summarize(rows):
                   f"regenerated {sum(s.startswith('regenerate') for s in steps)}")
 
 
+def run_conversations():
+    """Contextual retrieval + memory: does the follow-up, asked in a session, cite the right policy?"""
+    from labeled_set import CONVERSATIONS
+
+    engine = ComplianceEngine()
+    ok = 0
+    print("\n=== conversations (session memory + contextual rewrite) ===")
+    for i, (first, follow_up, expected) in enumerate(CONVERSATIONS):
+        sid = f"bench-{i}"
+        engine.query(first, session_id=sid)
+        r = engine.query(follow_up, session_id=sid)
+        hit = bool(set(expected) & set(r.sources)) and "not found in provided documents" not in r.response.lower()
+        ok += hit
+        print(f"  [{'ok' if hit else 'XX'}] {follow_up}\n       rewritten: {r.standalone_query}  sources: {r.sources}")
+    print(f"  follow-ups answered from the right policy: {ok}/{len(CONVERSATIONS)}")
+
+
 if __name__ == "__main__":
+    if "--conversations" in sys.argv:
+        run_conversations()
+        sys.exit(0)
     if "--modes" in sys.argv:
         MODES[:] = sys.argv[sys.argv.index("--modes") + 1].split(",")
     if "--ingest" in sys.argv:
