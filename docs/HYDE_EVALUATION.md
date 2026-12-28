@@ -132,6 +132,35 @@ enabled, it needs its own higher threshold (about 0.45 here). It must not share 
 `SIMILARITY_THRESHOLD` (0.3), and so does HyDE when it falls back to the raw query after a generation failure,
 because that search is standard retrieval.
 
+### Rerun with `HYDE_SIMILARITY_THRESHOLD=0.45` (2026-12-28)
+
+Same corpus, questions and models. Standard mode is unchanged at 0.3.
+
+| Metric | standard (0.3) | hyde (0.3, first run) | hyde (0.45) |
+|---|---|---|---|
+| Recall@1 / MRR, answerable (n=29) | 1.00 / 1.000 | 1.00 / 1.000 | 1.00 / 1.000 |
+| Two-policy questions with both docs in top 3 | 6/6 | 6/6 | 6/6 |
+| Answerable questions with at least one hit | 29/29 | 29/29 | 29/29 |
+| Unanswerable correctly answered "Not found" | 11/11 | 11/11 | 11/11 |
+| …of which stopped by the threshold (no LLM call) | 7/11 | 0/11 | **8/11** |
+| Chunks above threshold per answerable question | 4.3 | 7.7 | **1.7** |
+| Lowest top score among answerable questions | 0.38 | 0.49 | 0.47 |
+| Hallucination flags (all 40) | 25 | 22 | 22 |
+| Citations valid | 132/132 | 134/134 | 124/124 |
+| Retrieval latency p50 / p95 | 0.38 s / 0.89 s | 5.43 s / 7.38 s | 5.45 s / 7.02 s |
+
+- The live run matches the re-scored prediction: 29/29 answerable questions kept, 8/11 unanswerable stopped at the
+  threshold, which is one more than standard mode.
+- The 3 unanswerable questions that still get through are near misses on adjacent policies. Two are loan and payment
+  record retention, which REC-001 explicitly excludes, and one is a SAR filing threshold, near AML-001. The answer
+  prompt correctly returned "Not found" for all three.
+- HyDE now sends far fewer chunks to the LLM (1.7 vs 4.3 per question) without losing any two-policy question.
+- **The margin is thin.** The weakest answerable question scored 0.47, only 0.02 above the cut-off. A larger or
+  noisier corpus could push real answers below 0.45, so re-tune with held-out questions before relying on HyDE.
+- Run-to-run differences (citations 124 vs 134, confidence 6/22/12 vs 7/21/12) are LLM sampling noise.
+- HyDE still adds about 5 s per query and gives no ranking gain here, so the recommendation stands:
+  **standard mode for this corpus.**
+
 ## Live evaluation procedure
 
 To rerun the results above: `.venv/bin/python evaluation/hyde/run_eval.py --ingest`. The labeled questions
