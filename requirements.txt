@@ -1,12 +1,9 @@
 # PDF Parsing (compliance docs are .txt by default; kept for scanned/PDF sources)
 pdfplumber==0.11.4
 
-# Embeddings & Vector Store
-openai>=1.40.0
+# LLM + Embeddings (OpenAI, one key) & Vector Store
+openai>=1.66.0  # Responses API
 chromadb>=0.6.0
-
-# LLM
-anthropic>=0.34.0
 
 # API
 fastapi>=0.112.0
