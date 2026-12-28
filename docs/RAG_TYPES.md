@@ -18,7 +18,7 @@ merged, but the live benchmark hasn't been run yet.
 | 3 | Graph | Done, benchmark pending | `retrieval/graph.py` | `GRAPH_EXPANSION=true` |
 | 10 | Contextual retrieval | Done, benchmark pending | `generation/memory.py` (`contextualize`) | pass `session_id` to `/query` |
 | 5 | Memory-augmented | Done, benchmark pending | `generation/memory.py` (`SessionMemory`) | pass `session_id` to `/query` |
-| 2 | Agentic | Planned | | |
+| 2 | Agentic | Done, benchmark pending | `retrieval/agentic.py` | `RETRIEVAL_MODE=agentic` |
 | 7 | Federated | Planned | | |
 | 8 | Streaming | Planned | | |
 | 9 | Open-domain QA | Planned | | |
@@ -157,3 +157,28 @@ document context.)
 
 **Benchmark: pending.** Run `run_eval.py --conversations`: 5 two-turn conversations whose follow-ups only make sense
 with the first turn ("And what if there's a legal hold on one?").
+
+## 2 · Agentic (LLM retrieval planner)
+
+`RETRIEVAL_MODE=agentic` (`retrieval/agentic.py`): the fast model (`REFLECTION_MODEL`) plans retrieval with three
+function tools, using the Responses API's function calling:
+
+| Tool | Does |
+|---|---|
+| `search_policies(query, strategy)` | retrieves with `standard`, `hyde` or `hybrid`; results go into the evidence pool |
+| `related_policies(doc_id)` | neighbours in the policy graph (#3) |
+| `glossary_lookup(term)` | policy vocabulary from the compliance glossary (#11) |
+
+- **Gathers evidence only:** the agent replies `DONE` when finished and never writes the answer. Its evidence (deduplicated,
+  best score per chunk, sorted, top-k) goes through the normal rerank → answer → guardrails → citations pipeline.
+  Every search goes through `retrieve()`, so each strategy's similarity threshold still applies.
+- **Bounded:** at most `AGENT_MAX_STEPS` (4) tool rounds. Unknown strategies fall back to standard, and malformed
+  arguments become `{}`.
+- **Safe fallback:** if the agent errors or gathers nothing, standard retrieval runs, so agentic mode can't return
+  less than standard.
+- **Stateless continuation:** compliance text isn't stored at OpenAI (`store=False`), so instead of
+  `previous_response_id` each round resends the conversation with the agent's `function_call` items and the
+  `function_call_output` results.
+
+**Benchmark: pending.** Run `run_eval.py --modes standard,agentic`. Watch latency (one model round-trip per step)
+and whether the agent's evidence keeps unanswerable questions out.
