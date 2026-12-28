@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     # OpenAI: one key for both the LLM and embeddings
     openai_api_key: str = ""
+    openai_timeout: float = 60.0  # seconds per attempt (SDK default is 600)
 
     # LLM
     llm_model: str = "gpt-6.3-astra"
