@@ -14,7 +14,7 @@ merged, but the live benchmark hasn't been run yet.
 | 13 | Hybrid | Partial: BM25 rescue | `retrieval/bm25.py` | always on for raw-question searches |
 | 14 | Self-RAG (self-reflective loop) | Done, benchmark pending | `generation/self_rag.py` | `SELF_RAG=true` |
 | 16 | Multi-step | Done, benchmark pending | `retrieval/multi_step.py` | `RETRIEVAL_MODE=multi_step` |
-| 11 | Knowledge-enhanced | Planned | | |
+| 11 | Knowledge-enhanced | Done, benchmark pending | `retrieval/knowledge.py`, `knowledge/compliance_glossary.json` | `KNOWLEDGE_EXPANSION=true` |
 | 3 | Graph | Planned | | |
 | 10 | Contextual retrieval | Planned | | |
 | 5 | Memory-augmented | Planned | | |
@@ -69,3 +69,24 @@ benchmark.
 
 **Benchmark: pending.** Run `run_eval.py --modes standard,multi_step`. Watch the two-policy questions ("both docs in
 top-3") and the extra latency on decomposed questions.
+
+## 11 · Knowledge-enhanced (compliance glossary)
+
+`KNOWLEDGE_EXPANSION=true` (`retrieval/knowledge.py`): `knowledge/compliance_glossary.json` maps everyday terms to
+the vocabulary the policies use, e.g. "fraud alerts" → "transaction monitoring alert", "admin rights" → "temporary
+privileged access", "leaked" → "suspected exposure of a Restricted document". When a question uses a glossary term
+(case-insensitive, whole words), the matched policy terms are appended to the **search text**:
+`The fraud alerts queue is down (policy terms: transaction monitoring alert; …)`.
+
+- Search only: both dense search and BM25 see the expanded text; reranking and answering use the original question,
+  and the glossary is never cited.
+- Applied in the leaf retrieval modes (standard, hyde), so adaptive and multi_step inherit it without double
+  expansion.
+- Each entry also lists the `doc_ids` it points to, for the graph and agentic types to reuse later.
+
+**Caveat:** this glossary was written from the 10 policies, and it necessarily covers words the benchmark's
+everyday-wording questions use. Gains on those questions are partly circular. In real use the glossary should be
+curated by policy owners and evaluated on held-out questions.
+
+**Benchmark: pending.** Run `run_eval.py --modes standard,knowledge`. Watch lay questions (top scores, HyDE
+escalations avoided under adaptive) and unanswerable questions that now match a glossary term.

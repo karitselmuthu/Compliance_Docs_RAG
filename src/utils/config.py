@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # each retrieved with multi_step_base_mode (never multi_step itself, so no recursion)
     multi_step_max_subquestions: int = 3
     multi_step_base_mode: Literal["standard", "hyde", "adaptive"] = "standard"
+    # Knowledge-enhanced retrieval: append curated policy vocabulary for glossary terms the
+    # question uses (search text only; never shown to the answer model)
+    knowledge_expansion: bool = False
+    knowledge_glossary_path: str = "knowledge/compliance_glossary.json"
     # adaptive mode: keep the cheap standard result when its top score reaches this,
     # otherwise escalate the query to HyDE (see docs/HYDE_EVALUATION.md, "Adaptive router")
     adaptive_confidence: float = 0.45
