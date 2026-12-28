@@ -160,7 +160,8 @@ Same corpus, questions and models. Standard mode is unchanged at 0.3.
 | Retrieval latency p50 / p95 | 0.38 s / 0.89 s | 5.43 s / 7.38 s | 5.45 s / 7.02 s |
 
 - The live run matches the re-scored prediction: 29/29 answerable questions kept, 8/11 unanswerable stopped at the
-  threshold, which is one more than standard mode.
+  threshold, which is one more than standard mode at the time (standard now stops 4/11, see "Short questions in
+  standard mode" below).
 - The 3 unanswerable questions that still get through are near misses on adjacent policies. Two are loan and payment
   record retention, which REC-001 explicitly excludes, and one is a SAR filing threshold, near AML-001. The answer
   prompt correctly returned "Not found" for all three.
@@ -193,6 +194,30 @@ are in `evaluation/hyde/labeled_set.py`; extend them as the corpus grows. The sc
    does, something is leaking the hypothetical into generation.
 5. **Unanswerable questions**: HyDE always produces a plausible passage, so it can pull in loosely
    related chunks. Check that these questions still end in "Not found in provided documents."
+
+## Short questions in standard mode (lexical rescue)
+
+Very short questions embed weakly. "When is the backup register used?" scored 0.298 against BCP-001 and
+"Portal down, what now?" scored 0.231. Both ranked the right policy first but fell below the 0.3 threshold, so they
+got "Not found" without reaching the LLM. Short answerable and unanswerable questions overlap in score ("Annual
+leave?" scores 0.327), so no single threshold separates them.
+
+**Rule:** for raw-question searches (standard mode, and HyDE after a generation failure), if nothing clears the
+threshold, the single best match is still kept when it scores at least `LEXICAL_RESCUE_FLOOR` (default 0.2) **and**
+shares a content word (4+ letters, not a stopword) with the question. HyDE passages are excluded because they share
+words with almost everything.
+
+| Rule (standard mode) | Short answerable reaching the LLM | Labeled-set answerable | Unanswerable stopped before the LLM |
+|---|---|---|---|
+| Threshold 0.3 only (before) | 2/4 | 30/30 | 7/11 |
+| Best match kept if ≥ 0.20 | 4/4 | 30/30 | 1/11 |
+| **Best match kept if ≥ 0.20 and shares a word (applied)** | **4/4** | **30/30** | **4/11** |
+
+Full rerun with the rule applied (41 questions): answerable 30/30 and unanswerable "Not found" 11/11 in both modes,
+recall unchanged, HyDE unaffected (still 8/11 stopped). The 3 unanswerable questions now rescued to the LLM overlap a
+neighbouring policy on a shared word: overdraft limits ("accounts"), the interest rate on the "standard personal
+loan", and card fees ("credit"). The answer prompt returned "Not found" for each, so for those questions it is now the
+only safeguard.
 
 ## Known limits / tuning knobs
 

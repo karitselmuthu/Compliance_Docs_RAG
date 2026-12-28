@@ -164,6 +164,7 @@ All of these are in `src/utils/config.py` (env-overridable via `.env`):
 | `top_k_results` | 10 | chunks pulled from ChromaDB before rerank |
 | `similarity_threshold` | 0.3 | minimum cosine similarity to keep a hit |
 | `hyde_similarity_threshold` | 0.45 | same, in hyde mode (falls back to 0.3 if HyDE generation fails) |
+| `lexical_rescue_floor` | 0.2 | raw-question searches: keep the best hit below the threshold if it scores at least this and shares a word with the question |
 | `chroma_collection_name` | compliance_docs | ChromaDB collection |
 
 `GET /api/v1/config` returns the live values.

@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # HyDE passages score higher against every chunk, so they need a stricter cut-off
     # (tuned in docs/HYDE_EVALUATION.md). Not used when HyDE falls back to the raw query.
     hyde_similarity_threshold: float = 0.45
+    # Short questions embed weakly: a correct top match can score below similarity_threshold.
+    # The best match is still kept if it scores at least this AND shares a word with the
+    # question. Raw-query searches only (not HyDE passages).
+    lexical_rescue_floor: float = 0.2
     # "standard" embeds the query; "hyde" embeds an LLM-written hypothetical passage
     retrieval_mode: Literal["standard", "hyde"] = "standard"
 
