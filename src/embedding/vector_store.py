@@ -120,6 +120,12 @@ def get_corpus() -> tuple[list[str], list[str]]:
     return data["ids"], data["documents"]
 
 
+def get_corpus_records() -> list[tuple[str, str, dict]]:
+    """All chunks as (id, text, metadata), for in-process indexes that need doc_ids (graph)."""
+    data = _get_collection().get(include=["documents", "metadatas"])
+    return list(zip(data["ids"], data["documents"], data["metadatas"]))
+
+
 def hits_for_ids(query: str, ids: list[str], where: dict | None = None) -> list[dict]:
     """Hits for specific chunk ids (e.g. BM25-only candidates) with a real cosine distance to the query."""
     if not ids:

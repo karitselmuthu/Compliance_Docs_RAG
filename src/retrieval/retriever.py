@@ -4,6 +4,7 @@ import re
 
 from src.embedding.vector_store import query_similar
 from src.retrieval import bm25
+from src.retrieval.graph import expand_with_graph
 from src.retrieval.hybrid import hybrid_candidates
 from src.retrieval.hyde import hyde_search_text
 from src.retrieval.knowledge import expand_query
@@ -113,6 +114,8 @@ def retrieve(
     if not kept and search_text == query:
         kept = _bm25_rescue(hits, query)
     hits = kept
+    if settings.graph_expansion:  # leaf modes only, so adaptive/multi_step never expand twice
+        hits = expand_with_graph(hits, query, where)
 
     logger.debug(
         f"Retrieval: query='{query[:60]}...' → {len(hits)} hits above threshold"
