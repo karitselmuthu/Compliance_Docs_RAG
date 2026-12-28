@@ -68,3 +68,14 @@ CONVERSATIONS = [
     ("What are the three data classifications?", "Where must the most sensitive ones be stored?", ["DAT-001"]),
     ("What must happen before live data goes to a vendor?", "Can they run a pilot meanwhile?", ["VEN-001"]),
 ]
+
+# Multimodal: answers live in FEE-101's table or OPS-102's chart (data/multimodal/, see make_corpus.py).
+# (question, expected doc, text the answer must contain, modality the answer comes from)
+MULTIMODAL = [
+    ("What is the late payment fee?", "FEE-101", "25", "table"),
+    ("Is there a waiver for the card replacement fee?", "FEE-101", "free", "table"),
+    ("Who is exempt from the paper statement fee?", "FEE-101", "70", "table"),
+    ("Which quarter had the most complaints?", "OPS-102", "Q3", "image"),
+    ("How many complaints were received in Q2?", "OPS-102", "315", "image"),
+    ("Did any quarter trigger a root-cause review?", "OPS-102", "Q3", "image"),
+]
