@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     # at least this. Raw-query searches only (not HyDE passages).
     lexical_rescue_floor: float = 0.2
 
+    # Self-reflective loop (src/generation/self_rag.py): assess evidence, refine the query once,
+    # verify claims and regenerate once. Off by default; costs up to 4 extra fast-model calls.
+    self_rag: bool = False
+    reflection_model: str = "gpt-6-luna"
+    reflection_reasoning_effort: str | None = "none"
+    reflection_max_tokens: int = 400
+
     # HyDE passage generation: a small fast model is enough, since the passage is only embedded
     # (never shown or cited). gpt-6-luna at effort "none" cut p50 from ~6.0 s to ~1.6 s.
     hyde_model: str = "gpt-6-luna"

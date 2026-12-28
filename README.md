@@ -214,6 +214,11 @@ RETRIEVAL_MODE=hyde python -m uvicorn src.api.main:app --reload --port 8000
 curl http://localhost:8000/api/v1/config    # → "retrieval_mode": "hyde"
 ```
 
+### RAG types
+
+All 16 RAG types are being built into this repo, each opt-in via `.env`. Status, modules and settings:
+[docs/RAG_TYPES.md](docs/RAG_TYPES.md).
+
 ### Evaluation results (2026-12-28)
 
 Live runs on the 10-policy synthetic set: 40 labeled questions (29 answerable, 11 the policies can't

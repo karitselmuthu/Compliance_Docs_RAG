@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from src.generation.citation_formatter import CitationFormatter
+from src.generation import self_rag as reflection
 from src.generation.llm_client import answer_query
 from src.guardrails.hallucination_check import HallucinationDetector
 from src.retrieval.reranker import rerank
@@ -19,6 +20,7 @@ class QueryResult:
     confidence: str = "LOW"
     hallucination_flags: list[str] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
+    reflection: list[str] = field(default_factory=list)  # self-RAG steps taken, if enabled
 
 
 class ComplianceEngine:
@@ -37,6 +39,10 @@ class ComplianceEngine:
         answer_fn: Callable = answer_query,
         hallucination_detector: HallucinationDetector | None = None,
         citation_formatter: CitationFormatter | None = None,
+        self_rag: bool | None = None,
+        assess_fn: Callable = reflection.assess_evidence,
+        refine_fn: Callable = reflection.refine_query,
+        verify_fn: Callable = reflection.verify_answer,
     ):
         self.top_k = top_k or settings.top_k_results
         self.rerank_top_n = rerank_top_n
@@ -45,16 +51,49 @@ class ComplianceEngine:
         self.answer_fn = answer_fn
         self.hallucination_detector = hallucination_detector or HallucinationDetector()
         self.citation_formatter = citation_formatter or CitationFormatter()
+        self.self_rag = settings.self_rag if self_rag is None else self_rag
+        self.assess_fn, self.refine_fn, self.verify_fn = assess_fn, refine_fn, verify_fn
+
+    def _reflect_retrieval(self, query_text: str, chunks: list[dict], k: int, doc_id: str | None, steps: list[str]):
+        """Assess evidence; if insufficient, refine the query once and retrieve again. None = give up."""
+        verdict = self.assess_fn(query_text, chunks)
+        steps.append(f"assess: {'sufficient' if verdict['sufficient'] else 'insufficient'}")
+        if verdict["sufficient"]:
+            return chunks
+        refined = self.refine_fn(query_text, verdict["missing"])
+        steps.append(f"refine: {refined}")
+        seen = {c["id"] for c in chunks}
+        chunks = chunks + [c for c in self.retrieve_fn(refined, top_k=k, doc_id=doc_id) if c["id"] not in seen]
+        verdict = self.assess_fn(query_text, chunks)
+        steps.append(f"reassess: {'sufficient' if verdict['sufficient'] else 'insufficient'}")
+        return chunks if verdict["sufficient"] else None
 
     def query(self, query_text: str, doc_id: str | None = None, top_k: int | None = None) -> QueryResult:
-        chunks = self.retrieve_fn(query_text, top_k=top_k or self.top_k, doc_id=doc_id)
+        k = top_k or self.top_k
+        steps: list[str] = []
+        chunks = self.retrieve_fn(query_text, top_k=k, doc_id=doc_id)
+        if self.self_rag:
+            chunks = self._reflect_retrieval(query_text, chunks, k, doc_id, steps)
         if not chunks:
-            return QueryResult(response="Not found in provided documents.")
+            return QueryResult(response="Not found in provided documents.", reflection=steps)
 
         chunks = self.rerank_fn(chunks, query_text, top_n=self.rerank_top_n)
 
         result = self.answer_fn(query_text, chunks)
         raw_answer = result["answer"]
+
+        verified_unsupported: list[str] = []
+        if self.self_rag:
+            unsupported = self.verify_fn(raw_answer, chunks)
+            steps.append(f"verify: {len(unsupported)} unsupported")
+            if unsupported:
+                revision = (
+                    f"{query_text}\n\n(Revision: a previous draft made claims the documents do not support: "
+                    f"{'; '.join(unsupported)}. Answer again using only what the documents state.)"
+                )
+                raw_answer = self.answer_fn(revision, chunks)["answer"]
+                verified_unsupported = self.verify_fn(raw_answer, chunks)
+                steps.append(f"regenerate, reverify: {len(verified_unsupported)} unsupported")
 
         hallucination_report = self.hallucination_detector.detect_hallucinations(raw_answer, chunks)
         if hallucination_report.has_hallucinations:
@@ -71,8 +110,9 @@ class ComplianceEngine:
             response=formatted.response,
             citations=formatted.citations,
             confidence=formatted.confidence,
-            hallucination_flags=hallucination_report.unsupported,
+            hallucination_flags=hallucination_report.unsupported + verified_unsupported,
             sources=sources,
+            reflection=steps,
         )
 
 
