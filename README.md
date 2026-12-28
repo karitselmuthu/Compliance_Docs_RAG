@@ -1,6 +1,8 @@
 # Compliance_Docs_RAG
 **Languages:** [![Python 100.0%](https://img.shields.io/badge/Python-100.0%25-3776AB?style=flat-square)](https://github.com/karitselmuthu/Compliance_Docs_RAG/languages)
 
+**Stack:** [![TXT header parser](https://img.shields.io/badge/TXT-Header%20parser-4B5563?style=flat-square)](src/utils/doc_metadata.py) [![pdfplumber](https://img.shields.io/badge/PDF-pdfplumber-2C7FB8?style=flat-square)](https://github.com/jsvine/pdfplumber) [![OpenAI text-embedding-3-small](https://img.shields.io/badge/OpenAI-text--embedding--3--small-412991?style=flat-square)](https://platform.openai.com/docs/guides/embeddings) [![ChromaDB](https://img.shields.io/badge/Vector%20DB-ChromaDB-F06543?style=flat-square)](https://www.trychroma.com/) [![OpenAI gpt-6.3-astra](https://img.shields.io/badge/OpenAI-gpt--6.3--astra-412991?style=flat-square)](https://platform.openai.com/docs) [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?style=flat-square)](https://fastapi.tiangolo.com/) [![Uvicorn](https://img.shields.io/badge/Server-Uvicorn-4051B5?style=flat-square)](https://www.uvicorn.org/) [![Langflow](https://img.shields.io/badge/Flows-Langflow-7C3AED?style=flat-square)](docs/LANGFLOW_SETUP.md) [![Pydantic v2](https://img.shields.io/badge/Validation-Pydantic%20v2-E92063?style=flat-square)](https://docs.pydantic.dev/2.0/) [![pytest](https://img.shields.io/badge/Testing-pytest-0A9EDC?style=flat-square)](https://docs.pytest.org/)
+
 A Retrieval-Augmented Generation (RAG) system for compliance documentation —
 billing policies, operational procedures, regulatory requirements — that
 answers natural-language questions with source-cited, hallucination-checked
