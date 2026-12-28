@@ -7,6 +7,12 @@ the answer prompt, never cited, and never checked by the guardrails as evidence.
 
 ## Proposed retrieval flow
 
+![HyDE retrieval flow](diagrams/hyde-flow.png)
+
+<sub>Source: [diagrams/hyde-flow.html](diagrams/hyde-flow.html)</sub>
+
+<details><summary>Mermaid version</summary>
+
 ```mermaid
 flowchart TD
     Q[User query] --> M{RETRIEVAL_MODE}
@@ -21,6 +27,8 @@ flowchart TD
     G --> A[Grounded answer + citations]
     H -. discarded after embedding .-x G
 ```
+
+</details>
 
 | Component | Change |
 |---|---|
