@@ -15,7 +15,7 @@ merged, but the live benchmark hasn't been run yet.
 | 14 | Self-RAG (self-reflective loop) | Done, benchmark pending | `generation/self_rag.py` | `SELF_RAG=true` |
 | 16 | Multi-step | Done, benchmark pending | `retrieval/multi_step.py` | `RETRIEVAL_MODE=multi_step` |
 | 11 | Knowledge-enhanced | Done, benchmark pending | `retrieval/knowledge.py`, `knowledge/compliance_glossary.json` | `KNOWLEDGE_EXPANSION=true` |
-| 3 | Graph | Planned | | |
+| 3 | Graph | Done, benchmark pending | `retrieval/graph.py` | `GRAPH_EXPANSION=true` |
 | 10 | Contextual retrieval | Planned | | |
 | 5 | Memory-augmented | Planned | | |
 | 2 | Agentic | Planned | | |
@@ -109,3 +109,28 @@ every weighting, because one BM25 rank step outweighs small dense-score gaps. Fu
 larger corpus where BM25 finds exact-term chunks the dense top-k misses.
 
 **Benchmark: pending.** Run `run_eval.py --modes standard,hybrid`.
+
+## 3 · Graph RAG (policy relationship graph)
+
+`GRAPH_EXPANSION=true` (`retrieval/graph.py`). The graph is built from the corpus itself, with no graph database,
+and cached until the next ingest or delete:
+
+- **Nodes:** policy documents (`doc_id`).
+- **Edges:** *references* (a policy mentions another's ID) and *shared named entities* (a Title Case phrase such as
+  "Financial Crime Review", or a data class such as "Restricted"). Entities found in more than half the documents
+  (header boilerplate like "Cedar Vale Financial") are dropped.
+
+On the current corpus this yields 4 edges: **BCP-001 ↔ CMP-001** (BCP references CMP's acknowledgement deadline)
+and **DAT-001 ↔ SEC-001 ↔ VEN-001** (all three govern "Restricted" material). These are the pairs the benchmark's
+two-policy questions need.
+
+**Retrieval:** after normal retrieval, the top policies' neighbours are traversed breadth-first up to `GRAPH_HOPS`
+(1). Up to `GRAPH_MAX_NEIGHBORS` (2) of them are added, each as its best chunk, and only if that chunk's real dense
+score clears `LEXICAL_RESCUE_FLOOR`. Added hits carry a `graph` field with the reason (e.g.
+`"BCP-001 references CMP-001"`). Empty retrievals are never expanded, so unanswerable questions are unaffected.
+Applied in leaf modes, so adaptive and multi_step inherit it without double expansion.
+
+**Known gap:** lowercase role names ("duty manager", shared by AML-001 and BCP-001) aren't extracted as entities.
+
+**Benchmark: pending.** Run `run_eval.py --modes standard,graph`. Watch "both docs in top-3" on two-policy
+questions, and whether expansion adds chunks to unanswerable questions that already reach the LLM.

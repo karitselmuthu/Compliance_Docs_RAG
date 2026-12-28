@@ -59,6 +59,12 @@ class Settings(BaseSettings):
     # each retrieved with multi_step_base_mode (never multi_step itself, so no recursion)
     multi_step_max_subquestions: int = 3
     multi_step_base_mode: Literal["standard", "hyde", "adaptive"] = "standard"
+    # Graph RAG: after retrieval, add up to graph_max_neighbors related policies (references or shared
+    # named entities) within graph_hops, if their dense score clears lexical_rescue_floor
+    graph_expansion: bool = False
+    graph_hops: int = 1
+    graph_max_neighbors: int = 2
+
     # Knowledge-enhanced retrieval: append curated policy vocabulary for glossary terms the
     # question uses (search text only; never shown to the answer model)
     knowledge_expansion: bool = False
