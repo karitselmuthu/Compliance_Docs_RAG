@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     # at least this. Raw-query searches only (not HyDE passages).
     lexical_rescue_floor: float = 0.2
 
+    # Open-domain QA: OpenAI web search next to the policies, returned separately (never cited as policy).
+    # off | fallback (only when the internal answer is "Not found") | always
+    open_domain: Literal["off", "fallback", "always"] = "off"
+    open_domain_model: str = ""  # "" = llm_model
+    open_domain_reasoning_effort: str | None = None
+    open_domain_allowed_domains: str = ""  # comma-separated, e.g. "fca.org.uk,fincen.gov"; "" = any
+
     # Conversation memory (per session_id, in-process) for contextual rewriting and memory retrieval
     memory_max_turns: int = 5
     memory_max_sessions: int = 1000
