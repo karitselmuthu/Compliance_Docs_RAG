@@ -86,6 +86,11 @@ class Settings(BaseSettings):
     api_port: int = 8000
     log_level: str = "INFO"
 
+    # Streaming RAG: watch raw_pdf_dir and re-index added/changed/removed .txt files
+    streaming_watch: bool = False  # start the watcher inside the API process
+    streaming_interval_seconds: float = 10.0
+    streaming_default_category: str = "OPERATIONS"  # when a file has no "Category:" header line
+
     # Data Paths
     raw_pdf_dir: str = "data/raw"
     processed_dir: str = "data/processed"

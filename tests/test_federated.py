@@ -101,11 +101,18 @@ def test_sync_copies_chunks_with_embeddings_into_owner_collections(monkeypatch):
             return {"ids": ["a1", "c1"], "documents": ["aml", "cmp"],
                     "metadatas": [{"doc_id": "AML-001"}, {"doc_id": "CMP-001"}], "embeddings": [[0.1], [0.2]]}
 
-    written = {}
+    written, deleted = {}, {}
+    existing = {federated.collection_name("security"): ["old-sec"], federated.collection_name("fincrime"): ["a1"]}
 
     class Col:
         def __init__(self, name):
             self.name = name
+
+        def get(self, include):
+            return {"ids": existing.get(self.name, [])}
+
+        def delete(self, ids):
+            deleted[self.name] = ids
 
         def upsert(self, ids, embeddings, documents, metadatas):
             written[self.name] = (ids, embeddings, [m["source"] for m in metadatas])
@@ -115,6 +122,8 @@ def test_sync_copies_chunks_with_embeddings_into_owner_collections(monkeypatch):
     counts = federated.sync_sources(CFG)
     assert counts == {"fincrime": 1, "customer": 1, "security": 0}
     assert written[federated.collection_name("fincrime")] == (["a1"], [[0.1]], ["fincrime"])
+    # a chunk whose policy left the main collection is removed from its source; current ones are kept
+    assert deleted == {federated.collection_name("security"): ["old-sec"]}
 
 
 @pytest.mark.parametrize("bad", ["Admin", "x y", "../root", "a" * 65])

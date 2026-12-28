@@ -1,6 +1,6 @@
 """Common retrieval benchmark against the real vector DB (docs/HYDE_EVALUATION.md).
 
-Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest] [--modes standard,hyde,adaptive] [--conversations]
+Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest] [--modes standard,hyde,adaptive] [--conversations] [--freshness]
 
 Every mode answers the same labeled questions through the full pipeline (rerank, LLM, guardrails).
 For adaptive mode the route the router chose is recorded per question.
@@ -165,7 +165,31 @@ def run_conversations():
     print(f"  follow-ups answered from the right policy: {ok}/{len(CONVERSATIONS)}")
 
 
+def run_freshness():
+    """Streaming RAG: a policy dropped into data/raw is answerable after one scan, and gone after removal."""
+    from src.ingestion.watcher import FolderWatcher
+
+    path = ROOT / "data/raw/TST-901_v1.0_parking_permits.txt"
+    path.write_text("TST-901 - Staff Parking Permits\n\nPolicy ID: TST-901\nVersion: 1.0\nEffective date: 2026-12-01\n\n"
+                    "1. Requirements\n\nStaff parking permits are issued by Facilities and expire after twelve months.\n")
+    q = "How long is a staff parking permit valid?"
+    w = FolderWatcher()
+    try:
+        print("\n=== freshness (streaming re-index) ===")
+        print(f"  scan after add: {w.scan()}")
+        r = ComplianceEngine().query(q)
+        print(f"  answered after add: {'TST-901' in r.sources}  ({r.response[:80]!r})")
+    finally:
+        path.unlink(missing_ok=True)
+        print(f"  scan after remove: {w.scan()}")
+    r = ComplianceEngine().query(q)
+    print(f"  'Not found' after remove: {'not found in provided documents' in r.response.lower()}")
+
+
 if __name__ == "__main__":
+    if "--freshness" in sys.argv:
+        run_freshness()
+        sys.exit(0)
     if "--conversations" in sys.argv:
         run_conversations()
         sys.exit(0)

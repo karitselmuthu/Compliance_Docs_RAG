@@ -20,7 +20,7 @@ merged, but the live benchmark hasn't been run yet.
 | 5 | Memory-augmented | Done, benchmark pending | `generation/memory.py` (`SessionMemory`) | pass `session_id` to `/query` |
 | 2 | Agentic | Done, benchmark pending | `retrieval/agentic.py` | `RETRIEVAL_MODE=agentic` |
 | 7 | Federated | Done, benchmark pending | `retrieval/federated.py`, `knowledge/federation.json` | `RETRIEVAL_MODE=federated` + `role` on `/query` |
-| 8 | Streaming | Planned | | |
+| 8 | Streaming | Done, benchmark pending | `ingestion/watcher.py` | `STREAMING_WATCH=true` or `python -m src.ingestion.watcher` |
 | 9 | Open-domain QA | Planned | | |
 | 6 | Multimodal | Planned | | |
 
@@ -208,3 +208,28 @@ by `SIMILARITY_THRESHOLD`.
 
 **Benchmark: pending.** Run `--sync` once, then `run_eval.py --modes standard,federated`. The benchmark uses
 `compliance_officer`, so results should match standard minus the BM25 rescue.
+
+## 8 · Streaming (event-driven re-indexing, fresh-data retrieval)
+
+Streaming the LLM's output alone isn't streaming RAG. This keeps the **index** current as documents change
+(`ingestion/watcher.py`, standard library only):
+
+| Event in `data/raw` | Action |
+|---|---|
+| file added | ingested through the normal `/ingest` pipeline (validation, chunking, dedup) |
+| file changed (sha256) | the policy's old chunks are deleted, then the new content is ingested |
+| file removed | the policy's chunks are deleted |
+
+- Polls every `STREAMING_INTERVAL_SECONDS` (10). Run it in the API with `STREAMING_WATCH=true` (daemon thread,
+  stopped on shutdown) or standalone with `python -m src.ingestion.watcher`.
+- **Fresh data everywhere:** every write bumps `corpus_version`, so the BM25 index and the policy graph rebuild on
+  next use. In federated mode the department sources are re-synced, and `sync_sources` now also **removes chunks of
+  deleted or re-indexed policies**, so no source serves stale text.
+- Chunks carry `ingested_at` (UTC) metadata.
+- State (`data/processed/watch_state.json`) survives restarts, so unchanged files aren't re-ingested. A file that
+  fails to index is logged and retried on the next scan.
+- Metadata is read from the `Policy ID:` / `Version:` / `Effective date:` / `Category:` header lines, falling back to
+  the `AML-001_v1.0_…` filename.
+
+**Benchmark: pending.** `run_eval.py --freshness` drops a temporary policy (`TST-901`), scans and asks about it
+(expects an answer), then removes it, scans and asks again (expects "Not found"). It cleans up after itself.

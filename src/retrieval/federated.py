@@ -41,13 +41,20 @@ def allowed_sources(role: str | None, cfg: dict | None = None) -> list[str]:
 
 
 def sync_sources(cfg: dict | None = None) -> dict[str, int]:
-    """Copy each policy's chunks (with embeddings) from the main collection into its source collection."""
+    """Mirror each policy's chunks (with embeddings) from the main collection into its source collection.
+
+    Chunks no longer in the main collection (deleted or re-indexed policies) are removed from the source, so a
+    source never serves stale policy text."""
     cfg = cfg or load_config()
     data = vector_store._get_collection().get(include=["documents", "metadatas", "embeddings"])
     counts = {}
     for source, doc_ids in cfg["sources"].items():
         idx = [i for i, m in enumerate(data["metadatas"]) if m.get("doc_id") in doc_ids]
         col = vector_store.get_named_collection(collection_name(source))
+        keep = {data["ids"][i] for i in idx}
+        stale = [cid for cid in col.get(include=[])["ids"] if cid not in keep]
+        if stale:
+            col.delete(ids=stale)
         if idx:
             col.upsert(
                 ids=[data["ids"][i] for i in idx],
