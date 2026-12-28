@@ -31,7 +31,7 @@ from src.generation.compliance_engine import ComplianceEngine  # noqa: E402
 from src.retrieval import retriever  # noqa: E402
 from src.retrieval.hyde import hyde_search_text  # noqa: E402
 
-MODES = ["standard", "hyde", "adaptive"]  # overridden by --modes
+MODES = ["standard", "hyde", "adaptive", "self_rag"]  # overridden by --modes
 OUT = ROOT / "data/processed/hyde_eval_results.json"
 CATEGORY = {"AML": "REGULATORY", "KYC": "REGULATORY", "REC": "REGULATORY", "CMP": "PROCEDURE", "CRD": "PROCEDURE"}
 
@@ -64,19 +64,30 @@ def run_case(case, mode):
     t0 = time.perf_counter()
     if mode == "adaptive":
         hits, route = retriever.route_and_retrieve(q, top_k=10)
+    elif mode == "self_rag":  # standard retrieval + the self-reflective loop in the engine
+        hits, route = retriever.retrieve(q, top_k=10, mode="standard"), mode
     else:
         hits, route = retriever.retrieve(q, top_k=10, mode=mode), mode
     latency = time.perf_counter() - t0
     docs = list(dict.fromkeys(h["metadata"]["doc_id"] for h in hits))
     ranks = [docs.index(d) + 1 for d in expected if d in docs]
 
-    engine = ComplianceEngine(retrieve_fn=lambda *a, **k: hits)  # real rerank/LLM/guardrails, cached hits
+    if mode == "self_rag":
+        # first retrieval is the cached standard hits; a refined query retrieves for real
+        def retrieve_fn(query, top_k=None, doc_id=None):
+            return hits if query == q else retriever.retrieve(query, top_k=top_k, doc_id=doc_id, mode="standard")
+        engine = ComplianceEngine(retrieve_fn=retrieve_fn, self_rag=True)
+    else:
+        engine = ComplianceEngine(retrieve_fn=lambda *a, **k: hits, self_rag=False)  # real rerank/LLM/guardrails
+    t1 = time.perf_counter()
     res = engine.query(q)
+    e2e = latency + time.perf_counter() - t1
     return {
         "q": q, "cat": cat, "mode": mode, "route": route, "expected": expected, "docs": docs,
         "top_score": hits[0]["score"] if hits else None, "first_rank": min(ranks) if ranks else None,
         "all_in_top3": bool(expected) and all(d in docs[:3] for d in expected),
-        "latency": latency, "response": res.response, "confidence": res.confidence,
+        "latency": latency, "e2e": e2e, "reflection": res.reflection,
+        "response": res.response, "confidence": res.confidence,
         "halluc_flags": len(res.hallucination_flags),
         "citations": len(res.citations), "valid_citations": sum(c["valid"] for c in res.citations),
         "abstained": "not found in provided documents" in res.response.lower(),
@@ -120,6 +131,13 @@ def summarize(rows):
         print(f"  confidence: " + ", ".join(f"{c}={sum(x['confidence'] == c for x in r)}" for c in ("HIGH", "MEDIUM", "LOW")))
         lat = [x["latency"] for x in r]
         print(f"  retrieval latency p50={pct(lat, .5):.2f}s p95={pct(lat, .95):.2f}s")
+        e2e = [x["e2e"] for x in r]
+        print(f"  end-to-end latency p50={pct(e2e, .5):.2f}s p95={pct(e2e, .95):.2f}s")
+        if mode == "self_rag":
+            steps = [s for x in r for s in x["reflection"]]
+            print(f"  self-RAG: refined {sum(s.startswith('refine:') for s in steps)}, "
+                  f"judge gave up {sum(s == 'reassess: insufficient' for s in steps)}, "
+                  f"regenerated {sum(s.startswith('regenerate') for s in steps)}")
 
 
 if __name__ == "__main__":

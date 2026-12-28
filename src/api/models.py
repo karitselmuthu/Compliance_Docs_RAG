@@ -41,6 +41,7 @@ class QueryResponse(BaseModel):
     confidence: str = "LOW"
     hallucination_flags: list[str] = []
     sources: list[str] = []
+    reflection: list[str] = []
     query: str
 
 

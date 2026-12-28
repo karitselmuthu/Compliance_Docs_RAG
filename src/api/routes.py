@@ -138,6 +138,7 @@ async def query_documents(req: QueryRequest):
             confidence=result.confidence,
             hallucination_flags=result.hallucination_flags,
             sources=result.sources,
+            reflection=result.reflection,
             query=req.query,
         )
     except Exception as e:
