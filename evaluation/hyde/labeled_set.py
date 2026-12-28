@@ -1,5 +1,6 @@
 # (question, expected doc_ids, category). Empty expected = unanswerable from the corpus.
-# lay = everyday wording, policy = uses the documents' terms, multi = needs two policies.
+# lay = everyday wording, policy = uses the documents' terms, multi = needs two policies,
+# short = a few words only (embeds weakly).
 LABELED = [
     # --- policy-style wording ---
     ("What happens if a business account signatory's authority cannot be verified?", ["KYC-002"], "policy"),
@@ -34,6 +35,12 @@ LABELED = [
     ("A Restricted document may have been exposed. How fast must we report it, and what makes a document Restricted?", ["SEC-001", "DAT-001"], "multi"),
     ("After a complaint is resolved, how long do we keep it and how quickly should it have been acknowledged?", ["REC-001", "CMP-001"], "multi"),
     ("A complaint involves an employee's conflict of interest. Where does it go and how long is the record kept after closure?", ["CMP-001", "REC-001"], "multi"),
+    # --- very short questions ---
+    ("When is the backup register used?", ["BCP-001"], "short"),
+    ("Portal down, what now?", ["BCP-001"], "short"),
+    ("Restricted file storage?", ["DAT-001"], "short"),
+    ("Legal hold rules?", ["REC-001"], "short"),
+    ("How many employees approve admin rights?", ["IAM-001"], "short"),
     # --- not answerable from the corpus ---
     ("How long must loan records be retained?", [], "unanswerable"),
     ("What is the maximum overdraft limit for personal accounts?", [], "unanswerable"),
@@ -46,4 +53,8 @@ LABELED = [
     ("What is the expense reimbursement limit for client dinners?", [], "unanswerable"),
     ("Which countries are on the sanctions list?", [], "unanswerable"),
     ("What is the dress code for branch staff?", [], "unanswerable"),
+    ("Dress code?", [], "unanswerable"),
+    ("Overdraft limit?", [], "unanswerable"),
+    ("Annual leave?", [], "unanswerable"),
+    ("Loan interest rate?", [], "unanswerable"),
 ]

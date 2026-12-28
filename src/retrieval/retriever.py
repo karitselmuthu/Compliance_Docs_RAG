@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from src.embedding.vector_store import query_similar
 from src.retrieval import bm25
 from src.retrieval.hyde import hyde_search_text
@@ -25,6 +27,25 @@ def _bm25_rescue(hits: list[dict], query: str) -> list[dict]:
     return [hit]
 
 
+_DOC_ID = re.compile(r"\b[A-Z]{2,5}-\d{3}\b")  # policy IDs like AML-001
+
+
+def route_and_retrieve(query: str, top_k: int | None = None, doc_id: str | None = None) -> tuple[list[dict], str]:
+    """Adaptive router: cheap standard retrieval first, HyDE only when standard isn't confident.
+
+    Returns (hits, route) with route one of:
+      "standard:doc-id"   query names a policy ID; HyDE would dilute the exact identifier
+      "standard"          standard top score >= adaptive_confidence
+      "hyde"              escalated; HyDE's result is final (its stricter threshold decides, even if empty)
+    """
+    if _DOC_ID.search(query):
+        return retrieve(query, top_k, doc_id, mode="standard"), "standard:doc-id"
+    hits = retrieve(query, top_k, doc_id, mode="standard")
+    if hits and hits[0]["score"] >= settings.adaptive_confidence:
+        return hits, "standard"
+    return retrieve(query, top_k, doc_id, mode="hyde"), "hyde"
+
+
 def retrieve(
     query: str,
     top_k: int | None = None,
@@ -38,10 +59,11 @@ def retrieve(
         query:   The user's question.
         top_k:   Number of chunks to return (defaults to settings.top_k_results).
         doc_id:  Optional — restrict search to a single document.
-        mode:    "standard" | "hyde" (defaults to settings.retrieval_mode).
+        mode:    "standard" | "hyde" | "adaptive" (defaults to settings.retrieval_mode).
                  HyDE only changes the text that is embedded for search; the
                  hypothetical passage is never returned. Callers must still
-                 rerank and answer with the original query.
+                 rerank and answer with the original query. "adaptive" picks
+                 per query via route_and_retrieve().
 
     Returns:
         List of dicts: { id, text, metadata, distance, score }
@@ -51,6 +73,10 @@ def retrieve(
     where = {"doc_id": doc_id} if doc_id else None
 
     mode = mode or settings.retrieval_mode
+    if mode == "adaptive":
+        hits, route = route_and_retrieve(query, top_k, doc_id)
+        logger.info(f"Adaptive route: {route} ({len(hits)} hits) for query='{query[:60]}'")
+        return hits
     if mode not in ("standard", "hyde"):
         raise ValueError(f"Unknown retrieval mode: {mode!r}")
     search_text = hyde_search_text(query) if mode == "hyde" else query

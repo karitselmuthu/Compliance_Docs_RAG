@@ -46,6 +46,9 @@ dedup check in `routes.py::ingest_document`.
         │                  RETRIEVAL_MODE=hyde: embed an LLM-written hypothetical
         │                  passage instead (search only, never evidence) —
         │                  see HYDE_EVALUATION.md
+        │                  RETRIEVAL_MODE=adaptive: route per query — policy ID
+        │                  or confident standard (top ≥ 0.45) → standard,
+        │                  otherwise escalate to HyDE (route_and_retrieve)
         ▼
 [reranker.py]           ← keyword-overlap boost, keep top 5
         │
@@ -165,6 +168,8 @@ All of these are in `src/utils/config.py` (env-overridable via `.env`):
 | `similarity_threshold` | 0.3 | minimum cosine similarity to keep a hit |
 | `hyde_similarity_threshold` | 0.45 | same, in hyde mode (falls back to 0.3 if HyDE generation fails) |
 | `lexical_rescue_floor` | 0.2 | raw-question searches: if nothing clears the threshold, keep the best BM25 keyword match when its dense score is at least this |
+| `retrieval_mode` | standard | `standard` \| `hyde` \| `adaptive` (per-query router) |
+| `adaptive_confidence` | 0.45 | adaptive mode: standard top score needed to skip HyDE |
 | `hyde_model` / `hyde_reasoning_effort` / `hyde_max_tokens` | gpt-6-luna / none / 300 | HyDE passage generation only; answers keep `llm_model` |
 | `chroma_collection_name` | compliance_docs | ChromaDB collection |
 
