@@ -1,0 +1,102 @@
+import pytest
+
+from src.generation.compliance_engine import ComplianceEngine
+from src.retrieval import hyde, retriever
+
+PASSAGE = "Section 4.2 Data Retention: customer records shall be retained for seven years."
+CHUNK = {
+    "id": "c1",
+    "text": "Customer records are retained for 7 years per RET-101.",
+    "metadata": {"doc_id": "RET-101", "section_name": "Retention", "version": "1.0"},
+    "distance": 0.2,
+}
+
+
+@pytest.fixture
+def spy_store(monkeypatch):
+    """Replace the vector store search; record which text was embedded."""
+    calls = []
+
+    def fake_query_similar(text, n_results=None, where=None):
+        calls.append(text)
+        return [dict(CHUNK)]
+
+    monkeypatch.setattr(retriever, "query_similar", fake_query_similar)
+    monkeypatch.setattr(retriever, "hyde_search_text", lambda q: PASSAGE)
+    return calls
+
+
+def test_generate_sends_query_to_llm():
+    seen = {}
+
+    def llm(system, user):
+        seen["system"], seen["user"] = system, user
+        return f"  {PASSAGE}\n"
+
+    assert hyde.generate_hypothetical_document("How long do we keep records?", llm) == PASSAGE
+    assert "How long do we keep records?" in seen["user"]
+    assert "only for search" in seen["system"]
+
+
+def test_falls_back_to_query_when_llm_fails():
+    def boom(system, user):
+        raise RuntimeError("API down")
+
+    assert hyde.hyde_search_text("q?", boom) == "q?"
+
+
+def test_falls_back_to_query_when_llm_returns_empty():
+    assert hyde.hyde_search_text("q?", lambda s, u: "   ") == "q?"
+
+
+def test_standard_mode_embeds_raw_query(spy_store):
+    retriever.retrieve("How long do we keep records?", mode="standard")
+    assert spy_store == ["How long do we keep records?"]
+
+
+def test_hyde_mode_embeds_hypothetical_passage(spy_store):
+    retriever.retrieve("How long do we keep records?", mode="hyde")
+    assert spy_store == [PASSAGE]
+
+
+def test_hypothetical_passage_never_returned_as_evidence(spy_store):
+    hits = retriever.retrieve("How long do we keep records?", mode="hyde")
+    assert hits and all(h["text"] != PASSAGE for h in hits)
+    assert [h["id"] for h in hits] == ["c1"]
+
+
+def test_mode_defaults_to_settings(spy_store, monkeypatch):
+    monkeypatch.setattr(retriever.settings, "retrieval_mode", "hyde")
+    retriever.retrieve("q?")
+    assert spy_store == [PASSAGE]
+
+
+def test_unknown_mode_rejected(spy_store):
+    with pytest.raises(ValueError):
+        retriever.retrieve("q?", mode="bogus")
+
+
+def test_engine_reranks_and_answers_with_original_query(spy_store, monkeypatch):
+    """Downstream of retrieval, HyDE is invisible: original query, real chunks only."""
+    monkeypatch.setattr(retriever.settings, "retrieval_mode", "hyde")
+    seen = {}
+
+    def rerank(hits, q, top_n=None):
+        seen["rerank_q"] = q
+        return hits
+
+    def answer(q, chunks):
+        seen["answer_q"], seen["chunks"] = q, chunks
+        return {"answer": "Records are kept 7 years [Source: RET-101 v1.0].", "raw": ""}
+
+    class _NoHallucinations:
+        def detect_hallucinations(self, response, chunks):
+            return type("R", (), {"unsupported": [], "has_hallucinations": False})()
+
+    engine = ComplianceEngine(rerank_fn=rerank, answer_fn=answer, hallucination_detector=_NoHallucinations())
+    result = engine.query("How long do we keep records?")
+
+    assert spy_store == [PASSAGE]
+    assert seen["rerank_q"] == seen["answer_q"] == "How long do we keep records?"
+    assert all(PASSAGE not in c["text"] for c in seen["chunks"])
+    assert result.sources == ["RET-101"]

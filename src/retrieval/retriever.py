@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from src.embedding.vector_store import query_similar
+from src.retrieval.hyde import hyde_search_text
 from src.utils.config import settings
 from src.utils.logger import logger
 
@@ -9,6 +10,7 @@ def retrieve(
     query: str,
     top_k: int | None = None,
     doc_id: str | None = None,
+    mode: str | None = None,
 ) -> list[dict]:
     """
     Retrieve the most relevant chunks for a natural-language query.
@@ -17,6 +19,10 @@ def retrieve(
         query:   The user's question.
         top_k:   Number of chunks to return (defaults to settings.top_k_results).
         doc_id:  Optional — restrict search to a single document.
+        mode:    "standard" | "hyde" (defaults to settings.retrieval_mode).
+                 HyDE only changes the text that is embedded for search; the
+                 hypothetical passage is never returned. Callers must still
+                 rerank and answer with the original query.
 
     Returns:
         List of dicts: { id, text, metadata, distance, score }
@@ -25,7 +31,12 @@ def retrieve(
     k = top_k or settings.top_k_results
     where = {"doc_id": doc_id} if doc_id else None
 
-    hits = query_similar(query, n_results=k, where=where)
+    mode = mode or settings.retrieval_mode
+    if mode not in ("standard", "hyde"):
+        raise ValueError(f"Unknown retrieval mode: {mode!r}")
+    search_text = hyde_search_text(query) if mode == "hyde" else query
+
+    hits = query_similar(search_text, n_results=k, where=where)
 
     # Convert cosine distance → similarity score (0-1)
     for hit in hits:
@@ -33,7 +44,7 @@ def retrieve(
 
     if hits:
         logger.info(
-            f"Retrieval scores — top: {hits[0]['score']}, "
+            f"Retrieval [{mode}] scores — top: {hits[0]['score']}, "
             f"bottom: {hits[-1]['score']}, threshold: {settings.similarity_threshold}"
         )
 

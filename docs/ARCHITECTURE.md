@@ -43,6 +43,9 @@ dedup check in `routes.py::ingest_document`.
         ▼
 [retriever.py]          ← embed query → ChromaDB cosine search → filter by
         │                  similarity_threshold (0.3)
+        │                  RETRIEVAL_MODE=hyde: embed an LLM-written hypothetical
+        │                  passage instead (search only, never evidence) —
+        │                  see HYDE_EVALUATION.md
         ▼
 [reranker.py]           ← keyword-overlap boost, keep top 5
         │
