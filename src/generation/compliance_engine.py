@@ -7,6 +7,7 @@ from src.generation.citation_formatter import CitationFormatter
 from src.embedding.vector_store import hits_for_ids
 from src.generation import self_rag as reflection
 from src.generation.memory import SessionMemory, Turn, contextualize
+from src.generation.open_domain import web_answer
 from src.generation.llm_client import answer_query
 from src.guardrails.hallucination_check import HallucinationDetector
 from src.retrieval.reranker import rerank
@@ -25,6 +26,8 @@ class QueryResult:
     chunk_ids: list[str] = field(default_factory=list)  # chunks the answer was built from
     reflection: list[str] = field(default_factory=list)  # self-RAG steps taken, if enabled
     standalone_query: str | None = None  # follow-up rewritten with session context, if it was
+    external_answer: str | None = None  # open-domain web answer: NOT company policy, never in citations
+    external_sources: list[dict] = field(default_factory=list)  # [{"url", "title"}]
 
 
 class ComplianceEngine:
@@ -50,6 +53,8 @@ class ComplianceEngine:
         memory: SessionMemory | None = None,
         contextualize_fn: Callable = contextualize,
         memory_hits_fn: Callable = hits_for_ids,
+        web_fn: Callable = web_answer,
+        open_domain: str | None = None,
     ):
         self.top_k = top_k or settings.top_k_results
         self.rerank_top_n = rerank_top_n
@@ -62,6 +67,8 @@ class ComplianceEngine:
         self.assess_fn, self.refine_fn, self.verify_fn = assess_fn, refine_fn, verify_fn
         self.memory = memory or SessionMemory()
         self.contextualize_fn, self.memory_hits_fn = contextualize_fn, memory_hits_fn
+        self.web_fn = web_fn
+        self.open_domain = settings.open_domain if open_domain is None else open_domain
 
     def _reflect_retrieval(self, query_text: str, chunks: list[dict], k: int, doc_id: str | None, steps: list[str],
                            role: str | None = None):
@@ -90,6 +97,11 @@ class ComplianceEngine:
         result = self._query(standalone, doc_id, top_k, memory_ids, role)
         if follow_up:
             result.standalone_query = standalone
+        abstained = "not found in provided documents" in result.response.lower()
+        if self.open_domain == "always" or (self.open_domain == "fallback" and abstained):
+            external = self.web_fn(standalone)
+            if external:
+                result.external_answer, result.external_sources = external["answer"], external["sources"]
         if session_id:
             self.memory.append(session_id, Turn(query_text, standalone, result.response, result.chunk_ids))
         return result

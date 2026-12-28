@@ -50,6 +50,8 @@ class QueryResponse(BaseModel):
     sources: list[str] = []
     reflection: list[str] = []
     standalone_query: Optional[str] = None
+    external_answer: Optional[str] = Field(None, description="Open-domain web answer. NOT company policy.")
+    external_sources: list[dict] = []
     query: str
 
 

@@ -143,6 +143,8 @@ async def query_documents(req: QueryRequest):
             sources=result.sources,
             reflection=result.reflection,
             standalone_query=result.standalone_query,
+            external_answer=result.external_answer,
+            external_sources=result.external_sources,
             query=req.query,
         )
     except Exception as e:

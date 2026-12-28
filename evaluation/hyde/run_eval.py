@@ -31,7 +31,7 @@ from src.generation.compliance_engine import ComplianceEngine  # noqa: E402
 from src.retrieval import retriever  # noqa: E402
 from src.retrieval.hyde import hyde_search_text  # noqa: E402
 
-MODES = ["standard", "hyde", "adaptive", "self_rag", "multi_step", "knowledge", "hybrid", "graph", "agentic", "federated"]  # overridden by --modes
+MODES = ["standard", "hyde", "adaptive", "self_rag", "multi_step", "knowledge", "hybrid", "graph", "agentic", "federated", "open_domain"]  # overridden by --modes
 OUT = ROOT / "data/processed/hyde_eval_results.json"
 CATEGORY = {"AML": "REGULATORY", "KYC": "REGULATORY", "REC": "REGULATORY", "CMP": "PROCEDURE", "CRD": "PROCEDURE"}
 
@@ -72,6 +72,8 @@ def run_case(case, mode):
     elif mode == "graph":  # standard retrieval, then graph neighbours (explicit call: no global setting flip)
         from src.retrieval.graph import expand_with_graph
         hits, route = expand_with_graph(retriever.retrieve(q, top_k=10, mode="standard"), q), mode
+    elif mode == "open_domain":  # standard retrieval; web search only when the policies give "Not found"
+        hits, route = retriever.retrieve(q, top_k=10, mode="standard"), mode
     elif mode == "self_rag":  # standard retrieval + the self-reflective loop in the engine
         hits, route = retriever.retrieve(q, top_k=10, mode="standard"), mode
     else:
@@ -86,7 +88,8 @@ def run_case(case, mode):
             return hits if query == q else retriever.retrieve(query, top_k=top_k, doc_id=doc_id, mode="standard")
         engine = ComplianceEngine(retrieve_fn=retrieve_fn, self_rag=True)
     else:
-        engine = ComplianceEngine(retrieve_fn=lambda *a, **k: hits, self_rag=False)  # real rerank/LLM/guardrails
+        engine = ComplianceEngine(retrieve_fn=lambda *a, **k: hits, self_rag=False,  # real rerank/LLM/guardrails
+                                  open_domain="fallback" if mode == "open_domain" else "off")
     t1 = time.perf_counter()
     res = engine.query(q)
     e2e = latency + time.perf_counter() - t1
@@ -95,6 +98,7 @@ def run_case(case, mode):
         "top_score": hits[0]["score"] if hits else None, "first_rank": min(ranks) if ranks else None,
         "all_in_top3": bool(expected) and all(d in docs[:3] for d in expected),
         "latency": latency, "e2e": e2e, "reflection": res.reflection,
+        "external": bool(res.external_answer), "external_sources": len(res.external_sources),
         "response": res.response, "confidence": res.confidence,
         "halluc_flags": len(res.hallucination_flags),
         "citations": len(res.citations), "valid_citations": sum(c["valid"] for c in res.citations),
@@ -141,6 +145,10 @@ def summarize(rows):
         print(f"  retrieval latency p50={pct(lat, .5):.2f}s p95={pct(lat, .95):.2f}s")
         e2e = [x["e2e"] for x in r]
         print(f"  end-to-end latency p50={pct(e2e, .5):.2f}s p95={pct(e2e, .95):.2f}s")
+        if mode == "open_domain":
+            print(f"  web answers: unanswerable {sum(x['external'] for x in una)}/{len(una)} "
+                  f"(with sources {sum(x['external_sources'] > 0 for x in una)}), "
+                  f"answerable that went to the web {sum(x['external'] for x in ans)}/{len(ans)}")
         if mode == "self_rag":
             steps = [s for x in r for s in x["reflection"]]
             print(f"  self-RAG: refined {sum(s.startswith('refine:') for s in steps)}, "

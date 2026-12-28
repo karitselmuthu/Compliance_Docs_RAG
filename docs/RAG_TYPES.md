@@ -21,7 +21,7 @@ merged, but the live benchmark hasn't been run yet.
 | 2 | Agentic | Done, benchmark pending | `retrieval/agentic.py` | `RETRIEVAL_MODE=agentic` |
 | 7 | Federated | Done, benchmark pending | `retrieval/federated.py`, `knowledge/federation.json` | `RETRIEVAL_MODE=federated` + `role` on `/query` |
 | 8 | Streaming | Done, benchmark pending | `ingestion/watcher.py` | `STREAMING_WATCH=true` or `python -m src.ingestion.watcher` |
-| 9 | Open-domain QA | Planned | | |
+| 9 | Open-domain QA | Done, benchmark pending | `generation/open_domain.py` | `OPEN_DOMAIN=fallback` or `always` |
 | 6 | Multimodal | Planned | | |
 
 ## 14 · Self-RAG (self-reflective loop)
@@ -233,3 +233,22 @@ Streaming the LLM's output alone isn't streaming RAG. This keeps the **index** c
 
 **Benchmark: pending.** `run_eval.py --freshness` drops a temporary policy (`TST-901`), scans and asks about it
 (expects an answer), then removes it, scans and asks again (expects "Not found"). It cleans up after itself.
+
+## 9 · Open-domain QA (web + internal, kept separate)
+
+`OPEN_DOMAIN=fallback|always` (`generation/open_domain.py`) uses the Responses API's built-in `web_search` tool,
+with the same `OPENAI_API_KEY`.
+
+- `fallback`: the web is searched only when the policies give "Not found in provided documents."
+- `always`: every answer also gets external context.
+- **Never mixed in:** the policy answer, its citations and the "Not found" contract are unchanged. The web result is
+  returned separately as `external_answer` and `external_sources` (`[{url, title}]`, from `url_citation`
+  annotations), and its prompt says it is general information, not company policy. The policy answer model never
+  sees web text.
+- `OPEN_DOMAIN_ALLOWED_DOMAINS` (comma-separated, e.g. `fca.org.uk,fincen.gov`) becomes the tool's
+  `filters.allowed_domains`. `OPEN_DOMAIN_MODEL` defaults to `LLM_MODEL`. Requests use `store=False`. A failed web
+  call leaves the internal result alone.
+- **Data boundary:** in this mode the question is sent to OpenAI's web search, outside the internal corpus.
+
+**Benchmark: pending.** Run `run_eval.py --modes standard,open_domain`. Expect external answers on the unanswerable
+questions (e.g. SAR thresholds, sanctions lists) and **none** on answerable ones.
