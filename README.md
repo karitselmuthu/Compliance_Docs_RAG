@@ -192,6 +192,10 @@ Full request/response examples: `docs/API_REFERENCE.md`.
 
 ## Retrieval Modes (HyDE)
 
+![HyDE retrieval flow](docs/diagrams/hyde-flow.png)
+
+<sub>Source: [docs/diagrams/hyde-flow.html](docs/diagrams/hyde-flow.html)</sub>
+
 Set `RETRIEVAL_MODE` in `.env` (default `standard`):
 
 | Mode | What gets embedded for search | Extra cost |
