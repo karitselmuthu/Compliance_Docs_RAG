@@ -125,14 +125,14 @@ Full detail: `docs/ARCHITECTURE.md`.
 
 | Layer        | Tool                                  |
 |--------------|----------------------------------------|
-| Ingestion    | `.txt` header parser + `pdfplumber` (PDF, optional) |
-| Embeddings   | `text-embedding-3-small` (OpenAI)     |
-| Vector DB    | `ChromaDB` (local persistence)        |
-| LLM          | `gpt-6.3-astra` (OpenAI)              |
-| API          | `FastAPI` + `uvicorn`                 |
-| Flows        | `Langflow` (optional, see docs/LANGFLOW_SETUP.md) |
-| Validation   | `Pydantic v2`                         |
-| Testing      | `pytest`                              |
+| Ingestion    | [![TXT header parser](https://img.shields.io/badge/TXT-Header%20parser-4B5563)](src/utils/doc_metadata.py) [![pdfplumber](https://img.shields.io/badge/PDF-pdfplumber-2C7FB8)](https://github.com/jsvine/pdfplumber) (optional) |
+| Embeddings   | [![OpenAI text-embedding-3-small](https://img.shields.io/badge/OpenAI-text--embedding--3--small-412991)](https://platform.openai.com/docs/guides/embeddings) |
+| Vector DB    | [![ChromaDB](https://img.shields.io/badge/Vector%20DB-ChromaDB-F06543)](https://www.trychroma.com/) (local persistence) |
+| LLM          | [![OpenAI gpt-6.3-astra](https://img.shields.io/badge/OpenAI-gpt--6.3--astra-412991)](https://platform.openai.com/docs) |
+| API          | [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)](https://fastapi.tiangolo.com/) [![Uvicorn](https://img.shields.io/badge/Server-Uvicorn-4051B5)](https://www.uvicorn.org/) |
+| Flows        | [![Langflow](https://img.shields.io/badge/Flows-Langflow-7C3AED)](docs/LANGFLOW_SETUP.md) (optional) |
+| Validation   | [![Pydantic v2](https://img.shields.io/badge/Validation-Pydantic%20v2-E92063)](https://docs.pydantic.dev/2.0/) |
+| Testing      | [![pytest](https://img.shields.io/badge/Testing-pytest-0A9EDC)](https://docs.pytest.org/) |
 
 ---
 
