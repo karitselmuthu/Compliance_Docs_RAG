@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Retrieval
     top_k_results: int = 10
     similarity_threshold: float = 0.3
+    # HyDE passages score higher against every chunk, so they need a stricter cut-off
+    # (tuned in docs/HYDE_EVALUATION.md). Not used when HyDE falls back to the raw query.
+    hyde_similarity_threshold: float = 0.45
     # "standard" embeds the query; "hyde" embeds an LLM-written hypothetical passage
     retrieval_mode: Literal["standard", "hyde"] = "standard"
 

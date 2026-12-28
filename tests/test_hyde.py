@@ -100,3 +100,26 @@ def test_engine_reranks_and_answers_with_original_query(spy_store, monkeypatch):
     assert seen["rerank_q"] == seen["answer_q"] == "How long do we keep records?"
     assert all(PASSAGE not in c["text"] for c in seen["chunks"])
     assert result.sources == ["RET-101"]
+
+
+@pytest.fixture
+def borderline_store(monkeypatch):
+    """One hit scoring 0.40: above the standard 0.3, below the HyDE 0.45."""
+    monkeypatch.setattr(retriever.settings, "similarity_threshold", 0.3)
+    monkeypatch.setattr(retriever.settings, "hyde_similarity_threshold", 0.45)
+    monkeypatch.setattr(retriever, "query_similar", lambda text, n_results=None, where=None: [dict(CHUNK, distance=0.6)])
+
+
+def test_standard_mode_uses_standard_threshold(borderline_store):
+    assert len(retriever.retrieve("q?", mode="standard")) == 1
+
+
+def test_hyde_mode_uses_stricter_threshold(borderline_store, monkeypatch):
+    monkeypatch.setattr(retriever, "hyde_search_text", lambda q: PASSAGE)
+    assert retriever.retrieve("q?", mode="hyde") == []
+
+
+def test_hyde_fallback_uses_standard_threshold(borderline_store, monkeypatch):
+    """If HyDE fell back to the raw query, it is standard retrieval and keeps the standard cut-off."""
+    monkeypatch.setattr(retriever, "hyde_search_text", lambda q: q)
+    assert len(retriever.retrieve("q?", mode="hyde")) == 1
