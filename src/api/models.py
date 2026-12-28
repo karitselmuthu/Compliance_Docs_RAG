@@ -36,6 +36,10 @@ class QueryRequest(BaseModel):
     )
     doc_id: Optional[str] = Field(None, description="Restrict search to a single document")
     top_k: Optional[int] = Field(None, description="Top K chunks to retrieve")
+    role: Optional[str] = Field(
+        None, pattern=r"^[a-z_]{1,64}$",
+        description="RETRIEVAL_MODE=federated: requester role from knowledge/federation.json (unknown = no access)",
+    )
 
 
 class QueryResponse(BaseModel):

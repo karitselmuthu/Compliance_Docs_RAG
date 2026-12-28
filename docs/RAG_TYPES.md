@@ -19,7 +19,7 @@ merged, but the live benchmark hasn't been run yet.
 | 10 | Contextual retrieval | Done, benchmark pending | `generation/memory.py` (`contextualize`) | pass `session_id` to `/query` |
 | 5 | Memory-augmented | Done, benchmark pending | `generation/memory.py` (`SessionMemory`) | pass `session_id` to `/query` |
 | 2 | Agentic | Done, benchmark pending | `retrieval/agentic.py` | `RETRIEVAL_MODE=agentic` |
-| 7 | Federated | Planned | | |
+| 7 | Federated | Done, benchmark pending | `retrieval/federated.py`, `knowledge/federation.json` | `RETRIEVAL_MODE=federated` + `role` on `/query` |
 | 8 | Streaming | Planned | | |
 | 9 | Open-domain QA | Planned | | |
 | 6 | Multimodal | Planned | | |
@@ -182,3 +182,29 @@ function tools, using the Responses API's function calling:
 
 **Benchmark: pending.** Run `run_eval.py --modes standard,agentic`. Watch latency (one model round-trip per step)
 and whether the agent's evidence keeps unanswerable questions out.
+
+## 7 · Federated (per-department sources, role-based)
+
+`RETRIEVAL_MODE=federated` (`retrieval/federated.py`). `knowledge/federation.json` defines:
+
+- **Sources:** one ChromaDB collection per policy owner (`compliance_docs__<owner>`), 10 in all.
+- **Roles:** which sources each role may search. `compliance_officer` sees all (`*`). `fincrime_analyst`,
+  `customer_service`, `credit_analyst` and `security_analyst` each see their area. The config is validated: a role
+  can't reference an unknown source.
+
+**Populate the sources** from the main collection (copies chunks *with* embeddings, so no re-embedding; ingestion is
+unchanged): `python -m src.retrieval.federated --sync`. Re-run after ingesting.
+
+**Retrieval:** pass `role` on `/query` (validated `^[a-z_]{1,64}$`). Only the role's sources are queried, each
+independently with one shared query embedding. Results are merged by distance, tagged with `source`, and filtered
+by `SIMILARITY_THRESHOLD`.
+
+**Security properties (tested):**
+- Default deny: an unknown or missing role searches nothing ("Not found"), with no embedding call.
+- Sources outside the role are never queried.
+- Federated mode bypasses BM25 rescue, graph expansion and memory-chunk reuse, because those read the whole main
+  collection and would leak other departments' chunks.
+- The role is passed to every retrieval the engine makes, including Self-RAG's refined search.
+
+**Benchmark: pending.** Run `--sync` once, then `run_eval.py --modes standard,federated`. The benchmark uses
+`compliance_officer`, so results should match standard minus the BM25 rescue.

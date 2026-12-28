@@ -5,6 +5,7 @@ import re
 from src.embedding.vector_store import query_similar
 from src.retrieval import bm25
 from src.retrieval.agentic import agentic_retrieve
+from src.retrieval.federated import federated_retrieve
 from src.retrieval.graph import expand_with_graph
 from src.retrieval.hybrid import hybrid_candidates
 from src.retrieval.hyde import hyde_search_text
@@ -56,6 +57,7 @@ def retrieve(
     top_k: int | None = None,
     doc_id: str | None = None,
     mode: str | None = None,
+    role: str | None = None,
 ) -> list[dict]:
     """
     Retrieve the most relevant chunks for a natural-language query.
@@ -65,7 +67,8 @@ def retrieve(
         top_k:   Number of chunks to return (defaults to settings.top_k_results).
         doc_id:  Optional — restrict search to a single document.
         mode:    "standard" | "hyde" | "adaptive" | "multi_step" | "hybrid" | "agentic"
-                 (defaults to settings.retrieval_mode).
+                 | "federated" (defaults to settings.retrieval_mode).
+        role:    federated mode only: which per-department sources may be searched (default deny).
                  HyDE only changes the text that is embedded for search; the
                  hypothetical passage is never returned. Callers must still
                  rerank and answer with the original query. "adaptive" picks
@@ -79,6 +82,13 @@ def retrieve(
     where = {"doc_id": doc_id} if doc_id else None
 
     mode = mode or settings.retrieval_mode
+    if mode == "federated":
+        # Own path on purpose: BM25 rescue, graph expansion and memory read the whole main collection,
+        # which would leak chunks from sources the role may not see.
+        hits = federated_retrieve(query, k, role, doc_id)
+        for hit in hits:
+            hit["score"] = round(1.0 - hit["distance"], 4)
+        return [h for h in hits if h["score"] >= settings.similarity_threshold]
     if mode == "multi_step":
         return multi_step_retrieve(query, retrieve, k, doc_id)
     if mode == "agentic":

@@ -63,7 +63,8 @@ class ComplianceEngine:
         self.memory = memory or SessionMemory()
         self.contextualize_fn, self.memory_hits_fn = contextualize_fn, memory_hits_fn
 
-    def _reflect_retrieval(self, query_text: str, chunks: list[dict], k: int, doc_id: str | None, steps: list[str]):
+    def _reflect_retrieval(self, query_text: str, chunks: list[dict], k: int, doc_id: str | None, steps: list[str],
+                           role: str | None = None):
         """Assess evidence; if insufficient, refine the query once and retrieve again. None = give up."""
         verdict = self.assess_fn(query_text, chunks)
         steps.append(f"assess: {'sufficient' if verdict['sufficient'] else 'insufficient'}")
@@ -72,20 +73,21 @@ class ComplianceEngine:
         refined = self.refine_fn(query_text, verdict["missing"])
         steps.append(f"refine: {refined}")
         seen = {c["id"] for c in chunks}
-        chunks = chunks + [c for c in self.retrieve_fn(refined, top_k=k, doc_id=doc_id) if c["id"] not in seen]
+        chunks = chunks + [c for c in self._retrieve(refined, k, doc_id, role) if c["id"] not in seen]
         verdict = self.assess_fn(query_text, chunks)
         steps.append(f"reassess: {'sufficient' if verdict['sufficient'] else 'insufficient'}")
         return chunks if verdict["sufficient"] else None
 
     def query(self, query_text: str, doc_id: str | None = None, top_k: int | None = None,
-              session_id: str | None = None) -> QueryResult:
+              session_id: str | None = None, role: str | None = None) -> QueryResult:
         """Answer a question. With a session_id, follow-ups are rewritten from the session's history
         (contextual retrieval) and the previous turn's chunks are offered again (memory-augmented)."""
         history = self.memory.history(session_id) if session_id else []
         standalone = self.contextualize_fn(query_text, history) if history else query_text
         follow_up = standalone != query_text
-        memory_ids = history[-1].chunk_ids if follow_up else []
-        result = self._query(standalone, doc_id, top_k, memory_ids)
+        # ponytail: with a role (federated), previous-turn chunks aren't reused: the role could have changed.
+        memory_ids = history[-1].chunk_ids if follow_up and not role else []
+        result = self._query(standalone, doc_id, top_k, memory_ids, role)
         if follow_up:
             result.standalone_query = standalone
         if session_id:
@@ -101,14 +103,19 @@ class ComplianceEngine:
             h["memory"] = True
         return [h for h in hits if h["score"] >= settings.lexical_rescue_floor]
 
-    def _query(self, query_text: str, doc_id: str | None, top_k: int | None, memory_ids: list[str]) -> QueryResult:
+    def _retrieve(self, query_text: str, k: int, doc_id: str | None, role: str | None) -> list[dict]:
+        extra = {"role": role} if role else {}  # injected test retrievers needn't know about roles
+        return self.retrieve_fn(query_text, top_k=k, doc_id=doc_id, **extra)
+
+    def _query(self, query_text: str, doc_id: str | None, top_k: int | None, memory_ids: list[str],
+               role: str | None = None) -> QueryResult:
         k = top_k or self.top_k
         steps: list[str] = []
-        chunks = self.retrieve_fn(query_text, top_k=k, doc_id=doc_id)
+        chunks = self._retrieve(query_text, k, doc_id, role)
         if memory_ids:
             chunks = chunks + self._memory_chunks(query_text, memory_ids, {c["id"] for c in chunks}, doc_id)
         if self.self_rag:
-            chunks = self._reflect_retrieval(query_text, chunks, k, doc_id, steps)
+            chunks = self._reflect_retrieval(query_text, chunks, k, doc_id, steps, role)
         if not chunks:
             return QueryResult(response="Not found in provided documents.", reflection=steps)
 

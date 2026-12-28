@@ -31,7 +31,7 @@ from src.generation.compliance_engine import ComplianceEngine  # noqa: E402
 from src.retrieval import retriever  # noqa: E402
 from src.retrieval.hyde import hyde_search_text  # noqa: E402
 
-MODES = ["standard", "hyde", "adaptive", "self_rag", "multi_step", "knowledge", "hybrid", "graph", "agentic"]  # overridden by --modes
+MODES = ["standard", "hyde", "adaptive", "self_rag", "multi_step", "knowledge", "hybrid", "graph", "agentic", "federated"]  # overridden by --modes
 OUT = ROOT / "data/processed/hyde_eval_results.json"
 CATEGORY = {"AML": "REGULATORY", "KYC": "REGULATORY", "REC": "REGULATORY", "CMP": "PROCEDURE", "CRD": "PROCEDURE"}
 
@@ -67,6 +67,8 @@ def run_case(case, mode):
     elif mode == "knowledge":  # standard retrieval on the glossary-expanded question; answers use the original
         from src.retrieval.knowledge import expand_query
         hits, route = retriever.retrieve(expand_query(q), top_k=10, mode="standard"), mode
+    elif mode == "federated":  # all sources via the wildcard role; needs `python -m src.retrieval.federated --sync`
+        hits, route = retriever.retrieve(q, top_k=10, mode="federated", role="compliance_officer"), mode
     elif mode == "graph":  # standard retrieval, then graph neighbours (explicit call: no global setting flip)
         from src.retrieval.graph import expand_with_graph
         hits, route = expand_with_graph(retriever.retrieve(q, top_k=10, mode="standard"), q), mode

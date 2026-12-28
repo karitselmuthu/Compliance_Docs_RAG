@@ -55,7 +55,9 @@ class Settings(BaseSettings):
     hyde_reasoning_effort: str | None = "none"  # None = model default
     hyde_max_tokens: int = 300  # passage is 80-150 words
     # "standard" embeds the query; "hyde" embeds an LLM-written hypothetical passage
-    retrieval_mode: Literal["standard", "hyde", "adaptive", "multi_step", "hybrid", "agentic"] = "standard"
+    retrieval_mode: Literal["standard", "hyde", "adaptive", "multi_step", "hybrid", "agentic", "federated"] = "standard"
+    # federated mode: per-owner collections, searched only where the request role is allowed (default deny)
+    federation_config_path: str = "knowledge/federation.json"
     # agentic mode: LLM planner picks retrieval tools; at most this many tool rounds per question
     agent_max_steps: int = 4
     # hybrid mode: dense top-k + BM25 top-k candidates, ordered by weighted reciprocal rank fusion
