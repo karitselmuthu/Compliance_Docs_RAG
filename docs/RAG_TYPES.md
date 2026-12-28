@@ -11,7 +11,7 @@ merged, but the live benchmark hasn't been run yet.
 | 12 | Domain-specific | Done | Compliance corpus, prompt rules (`prompt_builder.py`) | — |
 | 15 | HyDE | Done, benchmarked | `retrieval/hyde.py` | `RETRIEVAL_MODE=hyde` |
 | — | Adaptive router | Done, benchmarked | `retriever.route_and_retrieve()` | `RETRIEVAL_MODE=adaptive` |
-| 13 | Hybrid | Partial: BM25 rescue | `retrieval/bm25.py` | always on for raw-question searches |
+| 13 | Hybrid | Done: BM25 rescue (benchmarked) + full fusion (benchmark pending) | `retrieval/bm25.py`, `retrieval/hybrid.py` | rescue always on; fusion `RETRIEVAL_MODE=hybrid` |
 | 14 | Self-RAG (self-reflective loop) | Done, benchmark pending | `generation/self_rag.py` | `SELF_RAG=true` |
 | 16 | Multi-step | Done, benchmark pending | `retrieval/multi_step.py` | `RETRIEVAL_MODE=multi_step` |
 | 11 | Knowledge-enhanced | Done, benchmark pending | `retrieval/knowledge.py`, `knowledge/compliance_glossary.json` | `KNOWLEDGE_EXPANSION=true` |
@@ -90,3 +90,22 @@ curated by policy owners and evaluated on held-out questions.
 
 **Benchmark: pending.** Run `run_eval.py --modes standard,knowledge`. Watch lay questions (top scores, HyDE
 escalations avoided under adaptive) and unanswerable questions that now match a glossary term.
+
+## 13 · Hybrid (BM25 + dense)
+
+Two levels:
+
+- **BM25 rescue** (always on for raw-question searches, benchmarked): when nothing clears the similarity threshold,
+  the best BM25 match is kept if its dense score clears `LEXICAL_RESCUE_FLOOR`. Dense ordering is kept.
+- **Full fusion** (`RETRIEVAL_MODE=hybrid`, `retrieval/hybrid.py`): the candidate pool is the dense top-k plus the
+  BM25 top-k. BM25-only candidates get a real dense distance from their stored embeddings
+  (`vector_store.hits_for_ids`), so the similarity threshold still applies to every candidate. The pool is ordered
+  by weighted reciprocal rank fusion (`HYBRID_DENSE_WEIGHT`, default 0.7; `HYBRID_RRF_K`, default 60).
+
+Local Chroma has no built-in hybrid search (its Search API is Chroma Cloud only), so fusion happens in-process.
+
+**Expectation from the earlier simulation:** on the 10-policy corpus, RRF fusion lowered Recall@1 to 28–29/30 at
+every weighting, because one BM25 rank step outweighs small dense-score gaps. Fusion should start paying off on a
+larger corpus where BM25 finds exact-term chunks the dense top-k misses.
+
+**Benchmark: pending.** Run `run_eval.py --modes standard,hybrid`.

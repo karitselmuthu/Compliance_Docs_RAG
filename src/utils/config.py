@@ -51,7 +51,10 @@ class Settings(BaseSettings):
     hyde_reasoning_effort: str | None = "none"  # None = model default
     hyde_max_tokens: int = 300  # passage is 80-150 words
     # "standard" embeds the query; "hyde" embeds an LLM-written hypothetical passage
-    retrieval_mode: Literal["standard", "hyde", "adaptive", "multi_step"] = "standard"
+    retrieval_mode: Literal["standard", "hyde", "adaptive", "multi_step", "hybrid"] = "standard"
+    # hybrid mode: dense top-k + BM25 top-k candidates, ordered by weighted reciprocal rank fusion
+    hybrid_dense_weight: float = 0.7  # BM25 gets 1 - this
+    hybrid_rrf_k: int = 60
     # multi_step mode: decompose multi-part questions into at most this many sub-questions,
     # each retrieved with multi_step_base_mode (never multi_step itself, so no recursion)
     multi_step_max_subquestions: int = 3
