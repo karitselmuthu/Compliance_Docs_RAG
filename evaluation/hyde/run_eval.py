@@ -1,0 +1,121 @@
+"""Standard vs HyDE evaluation against the real vector DB (docs/HYDE_EVALUATION.md).
+
+Usage:  .venv/bin/python evaluation/hyde/run_eval.py [--ingest]
+
+--ingest indexes data/raw/*.txt through the real /ingest route first (already-ingested
+versions are skipped). Makes ~3 OpenAI calls per question per mode; needs OPENAI_API_KEY.
+Prints a summary and writes full results, including every HyDE passage, to
+data/processed/hyde_eval_results.json.
+"""
+import asyncio
+import json
+import os
+import statistics
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+os.chdir(ROOT)  # settings read .env and data paths relative to the project root
+sys.path.insert(0, str(ROOT))
+from labeled_set import LABELED  # noqa: E402
+
+from src.api.models import IngestRequest  # noqa: E402
+from src.api.routes import ingest_document  # noqa: E402
+from src.embedding.vector_store import _get_collection  # noqa: E402
+from src.generation.compliance_engine import ComplianceEngine  # noqa: E402
+from src.retrieval import retriever  # noqa: E402
+from src.retrieval.hyde import hyde_search_text  # noqa: E402
+
+MODES = ("standard", "hyde")
+OUT = ROOT / "data/processed/hyde_eval_results.json"
+CATEGORY = {"AML": "REGULATORY", "KYC": "REGULATORY", "REC": "REGULATORY", "CMP": "PROCEDURE", "CRD": "PROCEDURE"}
+
+
+def ingest():
+    for f in sorted(Path("data/raw").glob("*.txt")):
+        doc_id = f.name.split("_")[0]
+        req = IngestRequest(
+            file_path=str(f), document_id=doc_id, category=CATEGORY.get(doc_id[:3], "OPERATIONS"),
+            effective_date="2026-04-01", version="1.0",
+        )
+        r = asyncio.run(ingest_document(req))
+        print(f"  {doc_id}: chunks={r.chunks_created} skipped={r.skipped}")
+    print(f"  collection now has {_get_collection().count()} vectors")
+
+
+passages = {}
+
+
+def _recording_hyde(q):
+    passages[q] = hyde_search_text(q)
+    return passages[q]
+
+
+retriever.hyde_search_text = _recording_hyde
+
+
+def run_case(case, mode):
+    q, expected, cat = case
+    t0 = time.perf_counter()
+    hits = retriever.retrieve(q, top_k=10, mode=mode)
+    latency = time.perf_counter() - t0
+    docs = list(dict.fromkeys(h["metadata"]["doc_id"] for h in hits))
+    ranks = [docs.index(d) + 1 for d in expected if d in docs]
+
+    engine = ComplianceEngine(retrieve_fn=lambda *a, **k: hits)  # real rerank/LLM/guardrails, cached hits
+    res = engine.query(q)
+    return {
+        "q": q, "cat": cat, "mode": mode, "expected": expected, "docs": docs,
+        "top_score": hits[0]["score"] if hits else None, "first_rank": min(ranks) if ranks else None,
+        "all_in_top3": bool(expected) and all(d in docs[:3] for d in expected),
+        "latency": latency, "response": res.response, "confidence": res.confidence,
+        "halluc_flags": len(res.hallucination_flags),
+        "citations": len(res.citations), "valid_citations": sum(c["valid"] for c in res.citations),
+        "abstained": "not found in provided documents" in res.response.lower(),
+    }
+
+
+def pct(xs, p):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(round(p * (len(xs) - 1))))]
+
+
+def summarize(rows):
+    for mode in MODES:
+        r = [x for x in rows if x["mode"] == mode]
+        ans = [x for x in r if x["expected"]]
+        una = [x for x in r if not x["expected"]]
+        print(f"\n=== {mode} ===")
+        for label, sub in [("all answerable", ans)] + [(c, [x for x in ans if x["cat"] == c]) for c in ("policy", "lay", "multi")]:
+            n = len(sub)
+            r1 = sum(x["first_rank"] == 1 for x in sub) / n
+            r3 = sum(x["first_rank"] is not None and x["first_rank"] <= 3 for x in sub) / n
+            mrr = sum(1 / x["first_rank"] for x in sub if x["first_rank"]) / n
+            print(f"  {label:15s} n={n:2d}  R@1={r1:.2f}  R@3={r3:.2f}  MRR={mrr:.3f}")
+        multi = [x for x in ans if x["cat"] == "multi"]
+        print(f"  multi: both docs in top-3 = {sum(x['all_in_top3'] for x in multi)}/{len(multi)}")
+        print(f"  empty retrievals (answerable) = {sum(not x['docs'] for x in ans)}/{len(ans)}")
+        print(f"  answered (not abstained), answerable = {sum(not x['abstained'] for x in ans)}/{len(ans)}")
+        print(f"  abstained correctly, unanswerable = {sum(x['abstained'] for x in una)}/{len(una)}")
+        print(f"  mean top score: answerable={statistics.mean(x['top_score'] or 0 for x in ans):.3f}"
+              f"  unanswerable={statistics.mean(x['top_score'] or 0 for x in una):.3f}")
+        print(f"  hallucination flags total = {sum(x['halluc_flags'] for x in r)}  "
+              f"citations valid = {sum(x['valid_citations'] for x in r)}/{sum(x['citations'] for x in r)}")
+        print(f"  confidence: " + ", ".join(f"{c}={sum(x['confidence'] == c for x in r)}" for c in ("HIGH", "MEDIUM", "LOW")))
+        lat = [x["latency"] for x in r]
+        print(f"  retrieval latency p50={pct(lat, .5):.2f}s p95={pct(lat, .95):.2f}s")
+
+
+if __name__ == "__main__":
+    if "--ingest" in sys.argv:
+        print("Ingesting:")
+        ingest()
+    _get_collection()  # init once before threads
+    jobs = [(c, m) for c in LABELED for m in MODES]
+    with ThreadPoolExecutor(8) as ex:
+        rows = list(ex.map(lambda j: run_case(*j), jobs))
+    OUT.write_text(json.dumps({"rows": rows, "hyde_passages": passages}, indent=2))
+    summarize(rows)
+    print(f"\nfull results: {OUT}")

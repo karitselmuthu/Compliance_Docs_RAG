@@ -64,7 +64,66 @@ on lay-language questions whose answers use policy vocabulary. Current result:
 This checks the **mechanism** (HyDE closes the gap between how users phrase questions and how the
 documents are worded). It does **not** measure real-world quality, so that needs the live evaluation below.
 
+## Live results (2026-12-28)
+
+**Setup:** the 10 policies in the Cedar Vale synthetic policy set (about 100 words each, 1 chunk each, 10 vectors),
+`text-embedding-3-small`, `gpt-6.3-astra`, `top_k=10`, `similarity_threshold=0.3`. 40 labeled questions:
+13 in policy terminology, 10 in everyday wording, 6 needing two policies, 11 the policies can't answer. Every answer
+ran through the real reranker, LLM, hallucination check and citation formatter.
+
+| Metric | standard | hyde |
+|---|---|---|
+| Recall@1 / Recall@3 / MRR, answerable (n=29) | 1.00 / 1.00 / 1.000 | 1.00 / 1.00 / 1.000 |
+| Two-policy questions with both docs in top 3 | 6/6 | 6/6 |
+| Unanswerable correctly answered "Not found" | 11/11 | 11/11 |
+| …of which stopped by the similarity threshold (no LLM call) | 7/11 | **0/11** |
+| Mean top score: answerable / unanswerable | 0.508 / 0.165 | 0.615 / **0.410** |
+| Chunks above threshold per answerable question | 4.3 | 7.7 |
+| Hallucination flags (all 40) | 25 | 22 |
+| Citations valid | 131/131 | 134/134 |
+| Confidence HIGH / MEDIUM / LOW | 7 / 21 / 12 | 7 / 21 / 12 |
+| Retrieval latency p50 / p95 | 0.39 s / 0.54 s | **5.43 s / 7.38 s** |
+
+**Findings**
+
+1. **No retrieval gain on this corpus.** Both modes rank the right policy first for every answerable question, including
+   the everyday-wording ones. With 10 short, topically distinct documents, standard retrieval leaves no room to improve.
+   This is a limit of the corpus, not evidence against HyDE in general.
+2. **HyDE removes the similarity threshold as a safety net.** A hypothetical passage always sounds like a policy, so it
+   scores higher against *every* document. That includes the unanswerable questions, whose mean top score rose from
+   0.165 to 0.410. In standard mode, 7 of the 11 unanswerable questions stopped at the 0.3 threshold before reaching
+   the LLM. In HyDE mode all 11 got past it, and only the "Not found" instruction in the answer prompt held. That one
+   layer held 11/11 here, but it is the only layer left.
+3. **Hypotheticals do fabricate, and the design contains it.** For "How long must loan records be retained?", the
+   hypothetical passage invented "a minimum of seven (7) years". It steered the search, the final answer was still
+   "Not found in provided documents.", and REC-001 explicitly excludes loan records. This is the case the
+   "embed, never cite" design exists for.
+4. **Cost:** one extra LLM call per query, about 5 s added to retrieval latency (roughly 14× slower), and about
+   1.8× more chunks in the answer prompt.
+5. Hallucination flag counts (25 vs 22) and confidence levels are effectively the same. Both modes abstained on one
+   answerable question ("The fraud alerts queue is down. Who do I tell?") even though AML-001 ranked first, so that
+   is a generation issue, not a retrieval one.
+
+**Threshold re-tuning.** The same results, scored at different thresholds:
+
+| Threshold | standard: answerable kept / unanswerable stopped | hyde: answerable kept / unanswerable stopped |
+|---|---|---|
+| 0.30 (current) | 29/29 · 7/11 | 29/29 · 0/11 |
+| 0.40 | 27/29 · 8/11 | 29/29 · 6/11 |
+| 0.45 | 19/29 · 8/11 | 29/29 · 8/11 |
+| 0.50 | 18/29 · 10/11 | 27/29 · 8/11 |
+
+In HyDE mode, a threshold of about 0.45 restores the safety net (8/11 stopped) without losing any answerable
+question. This was tuned on the same 40 questions it is scored on, so check it on held-out questions before relying on it.
+
+**Recommendation:** keep `RETRIEVAL_MODE=standard` for this corpus. Re-run this evaluation when the corpus grows
+(more documents, overlapping topics, longer multi-chunk policies), which is where HyDE typically helps. If HyDE is
+enabled, it needs its own higher threshold (about 0.45 here). It must not share the standard-mode 0.3.
+
 ## Live evaluation procedure
+
+To rerun the results above: `.venv/bin/python evaluation/hyde/run_eval.py --ingest`. The labeled questions
+are in `evaluation/hyde/labeled_set.py`; extend them as the corpus grows. The script runs the steps below.
 
 1. **Build a labeled set**: 30–50 real user questions, each tagged with the `doc_id` (and ideally the
    section) that answers it. Include both lay phrasing and phrasing that matches the documents' terms,
