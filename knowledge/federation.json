@@ -1,0 +1,21 @@
+{
+  "sources": {
+    "financial_crime_operations": ["AML-001"],
+    "customer_onboarding": ["KYC-002"],
+    "customer_experience": ["CMP-001"],
+    "operational_resilience": ["BCP-001"],
+    "records_management": ["REC-001"],
+    "credit_operations": ["CRD-001"],
+    "data_governance": ["DAT-001"],
+    "identity_access_management": ["IAM-001"],
+    "security_operations": ["SEC-001"],
+    "vendor_management": ["VEN-001"]
+  },
+  "roles": {
+    "compliance_officer": ["*"],
+    "fincrime_analyst": ["financial_crime_operations", "customer_onboarding"],
+    "customer_service": ["customer_experience", "operational_resilience", "records_management"],
+    "credit_analyst": ["credit_operations", "customer_experience"],
+    "security_analyst": ["data_governance", "identity_access_management", "security_operations", "vendor_management"]
+  }
+}

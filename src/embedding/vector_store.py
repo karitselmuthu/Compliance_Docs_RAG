@@ -13,6 +13,7 @@ from src.utils.logger import logger
 _client: chromadb.ClientAPI | None = None
 _collection: chromadb.Collection | None = None
 _init_lock = threading.Lock()
+_named: dict[str, chromadb.Collection] = {}
 _corpus_version = 0  # bumped on every write so cached derived indexes (BM25) know to rebuild
 
 
@@ -118,6 +119,15 @@ def get_corpus() -> tuple[list[str], list[str]]:
     """All chunk ids and texts, for in-process keyword indexes."""
     data = _get_collection().get(include=["documents"])
     return data["ids"], data["documents"]
+
+
+def get_named_collection(name: str) -> chromadb.Collection:
+    """Another collection on the same client (federated per-department sources)."""
+    _get_collection()  # ensures the client exists (thread-safe init)
+    with _init_lock:
+        if name not in _named:
+            _named[name] = _client.get_or_create_collection(name=name, metadata={"hnsw:space": "cosine"})
+        return _named[name]
 
 
 def get_corpus_records() -> list[tuple[str, str, dict]]:

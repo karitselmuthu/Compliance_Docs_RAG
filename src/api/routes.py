@@ -131,7 +131,7 @@ async def ingest_document(req: IngestRequest):
 async def query_documents(req: QueryRequest):
     """Ask a natural-language question about ingested compliance documents."""
     try:
-        result = _engine.query(req.query, doc_id=req.doc_id, top_k=req.top_k, session_id=req.session_id)
+        result = _engine.query(req.query, doc_id=req.doc_id, top_k=req.top_k, session_id=req.session_id, role=req.role)
         return QueryResponse(
             response=result.response,
             citations=result.citations,
