@@ -233,7 +233,7 @@ rerun at its own `HYDE_SIMILARITY_THRESHOLD=0.45`.
 - **At 0.3, HyDE removed the threshold safety net.** Hypothetical passages score higher against every document, so
   all 11 unanswerable questions got past `0.3`. Only the answer prompt's "Not found" rule caught them.
 - **0.45 restores it.** The rerun kept 29/29 answerable questions and stopped 8/11 unanswerable ones, one more than
-  standard mode. The 3 that get through are near misses on adjacent policies, and the prompt still answered "Not found".
+  standard mode at the time (standard now stops 4/11; see the short-question rescue in `docs/HYDE_EVALUATION.md`). The 3 that get through are near misses on adjacent policies, and the prompt still answered "Not found".
 - **The margin is thin.** The weakest answerable question scored 0.47, only 0.02 above the cut-off. A larger corpus
   could push real answers below 0.45, and 0.45 was tuned on these same questions.
 - **Fabrication is contained.** One hypothetical invented a "seven-year" retention rule. It steered the search,
