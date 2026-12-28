@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 import chromadb
 from chromadb.config import Settings as ChromaSettings
 
@@ -10,11 +12,18 @@ from src.utils.logger import logger
 
 _client: chromadb.ClientAPI | None = None
 _collection: chromadb.Collection | None = None
+_init_lock = threading.Lock()
 
 
 def _get_collection() -> chromadb.Collection:
     global _client, _collection
-    if _collection is None:
+    if _collection is not None:
+        return _collection
+    # Concurrent first calls each creating a PersistentClient crash ChromaDB
+    # ("Could not connect to tenant default_tenant"), so only one thread initialises.
+    with _init_lock:
+        if _collection is not None:
+            return _collection
         _client = chromadb.PersistentClient(
             path=settings.chroma_persist_dir,
             settings=ChromaSettings(anonymized_telemetry=False),

@@ -112,7 +112,6 @@ if __name__ == "__main__":
     if "--ingest" in sys.argv:
         print("Ingesting:")
         ingest()
-    _get_collection()  # init once before threads
     jobs = [(c, m) for c in LABELED for m in MODES]
     with ThreadPoolExecutor(8) as ex:
         rows = list(ex.map(lambda j: run_case(*j), jobs))
