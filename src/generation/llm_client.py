@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from openai import OpenAI
-from tenacity import retry, stop_after_attempt, wait_exponential
 
 from src.generation.prompt_builder import build_prompt
 from src.utils.config import settings
@@ -13,15 +12,12 @@ _client: OpenAI | None = None
 def _get_client() -> OpenAI:
     global _client
     if _client is None:
-        _client = OpenAI(api_key=settings.openai_api_key)
+        # Per-attempt timeout; the SDK retries timeouts, connection errors, 429 and 5xx twice
+        # (max_retries=2), so a stuck call fails after ~3 x openai_timeout, not the 10-min default.
+        _client = OpenAI(api_key=settings.openai_api_key, timeout=settings.openai_timeout, max_retries=2)
     return _client
 
 
-@retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
-    reraise=True,
-)
 def _call_llm(
     system: str,
     user: str,
