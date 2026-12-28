@@ -7,6 +7,10 @@ answers natural-language questions with source-cited, hallucination-checked
 responses. Built on ChromaDB + OpenAI embeddings + Claude, with optional
 Langflow flows on top of the REST API.
 
+![Architecture](docs/diagrams/architecture.png)
+
+<sub>Source: [docs/diagrams/architecture.html](docs/diagrams/architecture.html)</sub>
+
 ---
 
 ## Project Structure
