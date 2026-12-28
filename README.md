@@ -177,7 +177,7 @@ curl http://localhost:8000/api/v1/health
 curl http://localhost:8000/api/v1/config
 ```
 
-Interactive API docs: `http://localhost:8000/docs`
+Chat UI: `http://localhost:8000/` · Interactive API docs: `http://localhost:8000/docs`
 
 ## API Endpoints
 
