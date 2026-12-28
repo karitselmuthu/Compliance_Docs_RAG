@@ -64,6 +64,7 @@ def offline(monkeypatch):
     monkeypatch.setattr(retriever, "query_similar", fake_query_similar)
     monkeypatch.setattr(retriever, "hyde_search_text", lambda q: hyde.hyde_search_text(q, lambda s, u: HYPOTHETICAL[q]))
     monkeypatch.setattr(retriever.settings, "similarity_threshold", 0.0)
+    monkeypatch.setattr(retriever.settings, "hyde_similarity_threshold", 0.0)
 
 
 def _rank(query, expected, mode):

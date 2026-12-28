@@ -163,6 +163,7 @@ All of these are in `src/utils/config.py` (env-overridable via `.env`):
 | `llm_model` | gpt-6.3-astra | OpenAI Responses API |
 | `top_k_results` | 10 | chunks pulled from ChromaDB before rerank |
 | `similarity_threshold` | 0.3 | minimum cosine similarity to keep a hit |
+| `hyde_similarity_threshold` | 0.45 | same, in hyde mode (falls back to 0.3 if HyDE generation fails) |
 | `chroma_collection_name` | compliance_docs | ChromaDB collection |
 
 `GET /api/v1/config` returns the live values.

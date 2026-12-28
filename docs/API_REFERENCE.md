@@ -138,6 +138,7 @@ instead of hardcoding values.
   "llm_model": "gpt-6.3-astra",
   "top_k_results": 10,
   "similarity_threshold": 0.3,
+  "hyde_similarity_threshold": 0.45,
   "retrieval_mode": "standard",
   "allowed_categories": ["BILLING", "OPERATIONS", "REGULATORY", "PROCEDURE"],
   "allowed_chunking_strategies": ["fixed", "recursive", "semantic", "document", "agentic", "context", "sliding", "hierarchical", "late", "hybrid"]

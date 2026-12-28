@@ -128,6 +128,10 @@ question. This was tuned on the same 40 questions it is scored on, so check it o
 (more documents, overlapping topics, longer multi-chunk policies), which is where HyDE typically helps. If HyDE is
 enabled, it needs its own higher threshold (about 0.45 here). It must not share the standard-mode 0.3.
 
+**Applied:** hyde mode now filters with `HYDE_SIMILARITY_THRESHOLD` (default **0.45**). Standard mode keeps
+`SIMILARITY_THRESHOLD` (0.3), and so does HyDE when it falls back to the raw query after a generation failure,
+because that search is standard retrieval.
+
 ## Live evaluation procedure
 
 To rerun the results above: `.venv/bin/python evaluation/hyde/run_eval.py --ingest`. The labeled questions
@@ -136,7 +140,7 @@ are in `evaluation/hyde/labeled_set.py`; extend them as the corpus grows. The sc
 1. **Build a labeled set**: 30–50 real user questions, each tagged with the `doc_id` (and ideally the
    section) that answers it. Include both lay phrasing and phrasing that matches the documents' terms,
    plus a few questions the corpus cannot answer.
-2. **Run both modes** on the populated vector DB with the same `top_k` and threshold, logging the ranked `doc_id`s:
+2. **Run both modes** on the populated vector DB with the same `top_k` and each mode's own threshold, logging the ranked `doc_id`s:
    ```python
    from src.retrieval.retriever import retrieve
    for q, expected in labeled:
@@ -153,7 +157,8 @@ are in `evaluation/hyde/labeled_set.py`; extend them as the corpus grows. The sc
 ## Known limits / tuning knobs
 
 - **Similarity threshold**: scores from a passage embedding are distributed differently from scores
-  from a short-query embedding. Re-check `SIMILARITY_THRESHOLD` against the live set before turning HyDE on.
+  from a short-query embedding, hence the separate `HYDE_SIMILARITY_THRESHOLD`. Re-tune both when the
+  corpus or embedding model changes. 0.45 was tuned on the same 40 questions it was scored on.
 - **Specific identifiers** (e.g. "what does SOP-843 say"): the raw query already matches well, and
   HyDE can dilute an exact ID. Watch for this in the per-case results.
 - **Not implemented**: averaging several hypotheticals, or merging standard and HyDE hits. Add them only

@@ -36,6 +36,11 @@ def retrieve(
         raise ValueError(f"Unknown retrieval mode: {mode!r}")
     search_text = hyde_search_text(query) if mode == "hyde" else query
 
+    # On HyDE fallback search_text is the raw query, so the standard threshold applies.
+    threshold = (
+        settings.hyde_similarity_threshold if search_text != query else settings.similarity_threshold
+    )
+
     hits = query_similar(search_text, n_results=k, where=where)
 
     # Convert cosine distance → similarity score (0-1)
@@ -45,11 +50,11 @@ def retrieve(
     if hits:
         logger.info(
             f"Retrieval [{mode}] scores — top: {hits[0]['score']}, "
-            f"bottom: {hits[-1]['score']}, threshold: {settings.similarity_threshold}"
+            f"bottom: {hits[-1]['score']}, threshold: {threshold}"
         )
 
     # Filter by minimum similarity threshold
-    hits = [h for h in hits if h["score"] >= settings.similarity_threshold]
+    hits = [h for h in hits if h["score"] >= threshold]
 
     logger.debug(
         f"Retrieval: query='{query[:60]}...' → {len(hits)} hits above threshold"
