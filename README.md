@@ -213,8 +213,34 @@ RETRIEVAL_MODE=hyde python -m uvicorn src.api.main:app --reload --port 8000
 curl http://localhost:8000/api/v1/config    # → "retrieval_mode": "hyde"
 ```
 
-Re-check `SIMILARITY_THRESHOLD` before turning HyDE on in production, because passage embeddings
-score differently from short queries. Design, guarantees and evaluation plan: `docs/HYDE_EVALUATION.md`.
+### Evaluation results (2026-12-28)
+
+Live run on the 10-policy synthetic set: 40 labeled questions (29 answerable, 11 the policies can't
+answer), full pipeline, `top_k=10`, threshold `0.3`.
+
+| Metric | standard | hyde |
+|---|---|---|
+| Recall@1 / MRR (answerable) | 1.00 / 1.000 | 1.00 / 1.000 |
+| Unanswerable correctly answered "Not found" | 11/11 | 11/11 |
+| …stopped by the similarity threshold | 7/11 | **0/11** |
+| Mean top score, unanswerable | 0.165 | **0.410** |
+| Citations valid | 131/131 | 134/134 |
+| Retrieval latency p50 | 0.39 s | **5.43 s** |
+
+- **No retrieval gain here.** Standard mode already ranks the right policy first every time. With 10 short,
+  distinct documents there is nothing left to improve.
+- **HyDE weakens the threshold safety net.** Hypothetical passages score higher against every document, so all
+  11 unanswerable questions got past `0.3`. Only the answer prompt's "Not found" rule caught them.
+- **Fabrication is contained.** One hypothetical invented a "seven-year" retention rule. It steered the search,
+  but the final answer still came from real chunks only ("Not found").
+- **Cost:** about 5 s and one extra LLM call per query.
+
+**Recommendation:** keep `RETRIEVAL_MODE=standard` for this corpus. Re-run the evaluation when the corpus grows.
+If you turn HyDE on, give it its own threshold (about `0.45` on this set, which is the same set it was tuned on,
+so confirm it on held-out questions first).
+
+Rerun: `.venv/bin/python evaluation/hyde/run_eval.py --ingest`. Full results, threshold sweep and design:
+`docs/HYDE_EVALUATION.md`.
 
 ---
 
