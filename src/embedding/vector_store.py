@@ -13,6 +13,7 @@ from src.utils.logger import logger
 _client: chromadb.ClientAPI | None = None
 _collection: chromadb.Collection | None = None
 _init_lock = threading.Lock()
+_corpus_version = 0  # bumped on every write so cached derived indexes (BM25) know to rebuild
 
 
 def _get_collection() -> chromadb.Collection:
@@ -54,6 +55,7 @@ def upsert_chunks(chunks: list[Chunk]) -> None:
         documents=texts,
         metadatas=[c.metadata for c in chunks],
     )
+    _bump_corpus_version()
     logger.info(f"Upserted {len(chunks)} chunks into vector store")
 
 
@@ -96,4 +98,23 @@ def delete_document(doc_id: str) -> None:
     """Remove all chunks belonging to a document."""
     collection = _get_collection()
     collection.delete(where={"doc_id": doc_id})
+    _bump_corpus_version()
     logger.info(f"Deleted all chunks for doc_id={doc_id}")
+
+
+def _bump_corpus_version() -> None:
+    global _corpus_version
+    _corpus_version += 1
+
+
+def corpus_version() -> int:
+    """Changes whenever this process writes to the collection."""
+    # ponytail: per-process counter; writes from another process (separate ingest worker) aren't seen
+    # until restart. Use collection.count() or a shared version key if ingestion moves out of process.
+    return _corpus_version
+
+
+def get_corpus() -> tuple[list[str], list[str]]:
+    """All chunk ids and texts, for in-process keyword indexes."""
+    data = _get_collection().get(include=["documents"])
+    return data["ids"], data["documents"]

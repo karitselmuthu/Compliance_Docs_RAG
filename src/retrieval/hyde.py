@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Callable
 
 from src.generation.llm_client import _call_llm
+from src.utils.config import settings
 from src.utils.logger import logger
 
 HYDE_SYSTEM = (
@@ -21,14 +22,24 @@ HYDE_SYSTEM = (
 )
 
 
-def generate_hypothetical_document(query: str, llm_fn: Callable[[str, str], str] = _call_llm) -> str:
+def _hyde_llm(system: str, user: str) -> str:
+    """The HyDE call: a small, fast model is enough because the passage is only embedded."""
+    return _call_llm(
+        system, user,
+        model=settings.hyde_model,
+        max_tokens=settings.hyde_max_tokens,
+        reasoning_effort=settings.hyde_reasoning_effort,
+    )
+
+
+def generate_hypothetical_document(query: str, llm_fn: Callable[[str, str], str] = _hyde_llm) -> str:
     """Return a hypothetical policy passage for `query`. Used for embedding only."""
     passage = llm_fn(HYDE_SYSTEM, f"Question: {query}").strip()
     logger.debug(f"HyDE passage ({len(passage)} chars) for query='{query[:60]}'")
     return passage
 
 
-def hyde_search_text(query: str, llm_fn: Callable[[str, str], str] = _call_llm) -> str:
+def hyde_search_text(query: str, llm_fn: Callable[[str, str], str] = _hyde_llm) -> str:
     """Text to embed for retrieval. Falls back to the raw query if generation fails or is empty."""
     try:
         passage = generate_hypothetical_document(query, llm_fn)

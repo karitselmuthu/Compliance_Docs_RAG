@@ -1,6 +1,6 @@
 import pytest
 
-from src.retrieval import retriever
+from src.retrieval import bm25, retriever
 
 BCP = "After a confirmed outage, the duty manager activates the approved backup complaint register."
 CMP = "Log the complaint on receipt and send an acknowledgement within two business days."
@@ -21,6 +21,9 @@ def store(monkeypatch):
         ]
 
     monkeypatch.setattr(retriever, "query_similar", fake_query_similar)
+    # BM25 indexes the same two chunks
+    monkeypatch.setattr(bm25.vector_store, "get_corpus", lambda: (["b", "c"], [BCP, CMP]))
+    monkeypatch.setattr(bm25, "_index", None)
     return state
 
 
@@ -35,6 +38,16 @@ def test_no_shared_word_stays_empty(store):
 
 def test_stopword_only_overlap_stays_empty(store):
     assert retriever.retrieve("What happens after that?", mode="standard") == []  # "after" is a stopword
+
+
+def test_bm25_picks_keyword_match_not_dense_top(store, monkeypatch):
+    """The rescued chunk is the best keyword match, which need not be the dense top hit."""
+    store["top"] = 0.22
+    hits = retriever.retrieve("acknowledgement within two business days?", mode="standard")
+    assert hits == []  # CMP is the keyword match but its dense score (0.15) is below the 0.2 floor
+    monkeypatch.setattr(retriever.settings, "lexical_rescue_floor", 0.1)
+    hits = retriever.retrieve("acknowledgement within two business days?", mode="standard")
+    assert [h["metadata"]["doc_id"] for h in hits] == ["CMP-001"]
 
 
 def test_below_floor_stays_empty(store):

@@ -123,3 +123,25 @@ def test_hyde_fallback_uses_standard_threshold(borderline_store, monkeypatch):
     """If HyDE fell back to the raw query, it is standard retrieval and keeps the standard cut-off."""
     monkeypatch.setattr(retriever, "hyde_search_text", lambda q: q)
     assert len(retriever.retrieve("q?", mode="hyde")) == 1
+
+
+def test_hyde_uses_fast_model_settings(monkeypatch):
+    """HyDE calls the small model with no reasoning; answers keep the main model."""
+    from unittest.mock import MagicMock
+
+    from src.generation import llm_client
+
+    fake = MagicMock()
+    fake.responses.create.return_value.output_text = PASSAGE
+    monkeypatch.setattr(llm_client, "_client", fake)
+    monkeypatch.setattr(llm_client.settings, "llm_temperature", None)
+
+    assert hyde.generate_hypothetical_document("q?") == PASSAGE
+    kw = fake.responses.create.call_args.kwargs
+    assert kw["model"] == llm_client.settings.hyde_model
+    assert kw["reasoning"] == {"effort": llm_client.settings.hyde_reasoning_effort}
+    assert kw["max_output_tokens"] == llm_client.settings.hyde_max_tokens
+
+    llm_client.answer_query("q?", [])
+    kw = fake.responses.create.call_args.kwargs
+    assert kw["model"] == llm_client.settings.llm_model and "reasoning" not in kw

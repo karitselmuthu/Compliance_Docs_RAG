@@ -22,14 +22,22 @@ def _get_client() -> OpenAI:
     wait=wait_exponential(multiplier=1, min=2, max=10),
     reraise=True,
 )
-def _call_llm(system: str, user: str) -> str:
+def _call_llm(
+    system: str,
+    user: str,
+    model: str | None = None,
+    max_tokens: int | None = None,
+    reasoning_effort: str | None = None,
+) -> str:
     # Some models only accept the default temperature, so send it only when set.
     extra = {} if settings.llm_temperature is None else {"temperature": settings.llm_temperature}
+    if reasoning_effort:
+        extra["reasoning"] = {"effort": reasoning_effort}
     response = _get_client().responses.create(
-        model=settings.llm_model,
+        model=model or settings.llm_model,
         instructions=system,
         input=user,
-        max_output_tokens=settings.llm_max_tokens,  # includes reasoning tokens
+        max_output_tokens=max_tokens or settings.llm_max_tokens,  # includes reasoning tokens
         store=False,  # don't retain compliance text on OpenAI's side
         **extra,
     )

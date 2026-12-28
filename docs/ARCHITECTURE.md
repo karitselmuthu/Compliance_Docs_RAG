@@ -164,7 +164,8 @@ All of these are in `src/utils/config.py` (env-overridable via `.env`):
 | `top_k_results` | 10 | chunks pulled from ChromaDB before rerank |
 | `similarity_threshold` | 0.3 | minimum cosine similarity to keep a hit |
 | `hyde_similarity_threshold` | 0.45 | same, in hyde mode (falls back to 0.3 if HyDE generation fails) |
-| `lexical_rescue_floor` | 0.2 | raw-question searches: keep the best hit below the threshold if it scores at least this and shares a word with the question |
+| `lexical_rescue_floor` | 0.2 | raw-question searches: if nothing clears the threshold, keep the best BM25 keyword match when its dense score is at least this |
+| `hyde_model` / `hyde_reasoning_effort` / `hyde_max_tokens` | gpt-6-luna / none / 300 | HyDE passage generation only; answers keep `llm_model` |
 | `chroma_collection_name` | compliance_docs | ChromaDB collection |
 
 `GET /api/v1/config` returns the live values.
