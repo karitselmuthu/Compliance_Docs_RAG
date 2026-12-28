@@ -5,6 +5,7 @@ import re
 from src.embedding.vector_store import query_similar
 from src.retrieval import bm25
 from src.retrieval.hyde import hyde_search_text
+from src.retrieval.knowledge import expand_query
 from src.retrieval.multi_step import multi_step_retrieve
 from src.utils.config import settings
 from src.utils.logger import logger
@@ -82,6 +83,8 @@ def retrieve(
         return hits
     if mode not in ("standard", "hyde"):
         raise ValueError(f"Unknown retrieval mode: {mode!r}")
+    if settings.knowledge_expansion:  # leaf modes only, so adaptive/multi_step never expand twice
+        query = expand_query(query)
     search_text = hyde_search_text(query) if mode == "hyde" else query
 
     # On HyDE fallback search_text is the raw query, so the standard threshold applies.
