@@ -49,6 +49,7 @@ async def get_config():
         llm_model=settings.llm_model,
         top_k_results=settings.top_k_results,
         similarity_threshold=settings.similarity_threshold,
+        retrieval_mode=settings.retrieval_mode,
         allowed_categories=CATEGORIES,
         allowed_chunking_strategies=list(chunking_strategies.STRATEGIES),
     )

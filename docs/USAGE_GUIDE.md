@@ -44,18 +44,33 @@ depends on OpenAI specifically (chunks/vectors are opaque `list[float]`).
 
 ## 3. Configure the LLM
 
-Answers are generated via the Anthropic Messages API
-(`src/generation/llm_client.py`):
+Answers (and HyDE passages) are generated via the OpenAI Responses API
+(`src/generation/llm_client.py`), using the same `OPENAI_API_KEY` as embeddings:
 
 ```env
-ANTHROPIC_API_KEY=sk-ant-...
-LLM_MODEL=claude-sonnet-4-6
-LLM_MAX_TOKENS=2048
-LLM_TEMPERATURE=0.0
+OPENAI_API_KEY=sk-...
+LLM_MODEL=gpt-6.3-astra
+LLM_MAX_TOKENS=4096        # counts reasoning tokens too
+# LLM_TEMPERATURE=0.0      # leave unset for the model default; some models reject other values
 ```
 
 Same caveat as embeddings — Ollama support isn't built. Swap `_call_llm` in
 `llm_client.py` if you need it.
+
+### Retrieval mode (optional HyDE)
+
+```env
+RETRIEVAL_MODE=standard    # or: hyde
+```
+
+`hyde` asks the LLM for a short hypothetical policy passage and searches with
+that passage's embedding instead of the question's. It helps with plain-language
+questions (e.g. "how long do I have to pay before a penalty?") against formally
+worded policies. The passage is search-only: answers and citations still come
+from the real retrieved chunks. It costs one extra LLM call per query, and on
+LLM failure it falls back to standard retrieval. Confirm the active mode with
+`curl http://localhost:8000/api/v1/config`. To compare both modes on your own
+questions, see `docs/HYDE_EVALUATION.md`.
 
 ## 4. Start the API Server
 

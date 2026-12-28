@@ -53,7 +53,7 @@ dedup check in `routes.py::ingest_document`.
 [prompt_builder.py]     ← inject chunks as {doc_id, section, version, text};
         │                  system prompt enforces cite/no-hallucinate/exact-terms
         ▼
-[llm_client.py]         ← Anthropic Messages API (claude-sonnet-4-6)
+[llm_client.py]         ← OpenAI Responses API (gpt-6.3-astra)
         │
         ▼
 [hallucination_check.py] ← embed each response sentence, cosine-compare to
@@ -74,7 +74,7 @@ five steps together; `routes.py` just calls `ComplianceEngine.query()`.
 routes.py
    ├─ ingest_document()  → validator, pdf_loader, preprocessor, chunker, vector_store
    └─ query_documents()  → ComplianceEngine
-                              ├─ retriever.retrieve()
+                              ├─ retriever.retrieve()       → hyde.hyde_search_text() when RETRIEVAL_MODE=hyde
                               ├─ reranker.rerank()
                               ├─ llm_client.answer_query()  → prompt_builder.build_prompt()
                               ├─ HallucinationDetector.detect_hallucinations()
@@ -160,7 +160,7 @@ All of these are in `src/utils/config.py` (env-overridable via `.env`):
 |---|---|---|
 | `chunk_size` / `chunk_overlap` | 2000 / 300 chars | set in `chunker.py`, not env-configurable |
 | `embedding_model` | text-embedding-3-small | OpenAI embeddings |
-| `llm_model` | claude-sonnet-4-6 | Anthropic Messages API |
+| `llm_model` | gpt-6.3-astra | OpenAI Responses API |
 | `top_k_results` | 10 | chunks pulled from ChromaDB before rerank |
 | `similarity_threshold` | 0.3 | minimum cosine similarity to keep a hit |
 | `chroma_collection_name` | compliance_docs | ChromaDB collection |
@@ -173,7 +173,7 @@ Only the local path is implemented:
 
 - **Vector store**: ChromaDB, persisted to `data/vector_db/` (`chromadb.PersistentClient`).
 - **Embeddings**: OpenAI API (`OPENAI_API_KEY`).
-- **LLM**: Anthropic API (`ANTHROPIC_API_KEY`).
+- **LLM**: OpenAI API (same `OPENAI_API_KEY`).
 
 Swapping ChromaDB for a hosted store (Pinecone, etc.) or the LLM/embedder for
 a local model (Ollama) would mean replacing `vector_store.py` / `embedder.py`

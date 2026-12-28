@@ -4,7 +4,7 @@
 A Retrieval-Augmented Generation (RAG) system for compliance documentation —
 billing policies, operational procedures, regulatory requirements — that
 answers natural-language questions with source-cited, hallucination-checked
-responses. Built on ChromaDB + OpenAI embeddings + Claude, with optional
+responses. Built on ChromaDB + OpenAI (embeddings and LLM), with optional
 Langflow flows on top of the REST API.
 
 ![Architecture](docs/diagrams/architecture.png)
@@ -28,11 +28,12 @@ Compliance_Docs_RAG/
 │   │   ├── embedder.py            # OpenAI text-embedding-3-small
 │   │   └── vector_store.py        # ChromaDB wrapper
 │   ├── retrieval/
-│   │   ├── retriever.py           # Cosine search + similarity threshold
+│   │   ├── retriever.py           # Cosine search + similarity threshold (standard | hyde)
+│   │   ├── hyde.py                # HyDE: embed an LLM-written hypothetical passage (search only)
 │   │   └── reranker.py            # Keyword-boost reranker
 │   ├── generation/
 │   │   ├── prompt_builder.py      # Compliance system prompt (cite sources, no hallucination)
-│   │   ├── llm_client.py          # Anthropic Messages API (claude-sonnet-4-6)
+│   │   ├── llm_client.py          # OpenAI Responses API (gpt-6.3-astra)
 │   │   ├── compliance_engine.py   # Orchestrates retrieve→rerank→generate→guardrails
 │   │   └── citation_formatter.py  # Parses/validates [Source: doc_id vX.Y] citations
 │   ├── guardrails/
@@ -50,11 +51,12 @@ Compliance_Docs_RAG/
 │   ├── processed/
 │   └── vector_db/                 # Persisted ChromaDB store
 ├── langflow_flows/                # Exported Langflow flow JSON (see its README)
-├── tests/                         # pytest — validator, citation_formatter, compliance_engine
+├── tests/                         # pytest — validator, citation_formatter, compliance_engine, hyde, retrieval comparison
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── API_REFERENCE.md
 │   ├── USAGE_GUIDE.md
+│   ├── HYDE_EVALUATION.md
 │   └── LANGFLOW_SETUP.md
 ├── requirements.txt
 ├── .env.example
@@ -97,12 +99,13 @@ question
     │
     ▼
 [retriever.py]        ← embed → ChromaDB search → threshold filter
+    │                    (RETRIEVAL_MODE=hyde: embed a hypothetical passage instead)
     │
     ▼
 [reranker.py]          ← keyword-boost rerank, top 5
     │
     ▼
-[prompt_builder.py] → [llm_client.py]   ← Claude generates a cited answer
+[prompt_builder.py] → [llm_client.py]   ← OpenAI LLM generates a cited answer
     │
     ▼
 [hallucination_check.py]  ← flag unsupported sentences
@@ -125,7 +128,7 @@ Full detail: `docs/ARCHITECTURE.md`.
 | Ingestion    | `.txt` header parser + `pdfplumber` (PDF, optional) |
 | Embeddings   | `text-embedding-3-small` (OpenAI)     |
 | Vector DB    | `ChromaDB` (local persistence)        |
-| LLM          | `claude-sonnet-4-6` (Anthropic)       |
+| LLM          | `gpt-6.3-astra` (OpenAI)              |
 | API          | `FastAPI` + `uvicorn`                 |
 | Flows        | `Langflow` (optional, see docs/LANGFLOW_SETUP.md) |
 | Validation   | `Pydantic v2`                         |
@@ -139,7 +142,7 @@ Full detail: `docs/ARCHITECTURE.md`.
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt    # backend only — no Langflow yet
-cp .env.example .env               # fill in ANTHROPIC_API_KEY, OPENAI_API_KEY
+cp .env.example .env               # fill in OPENAI_API_KEY (LLM + embeddings)
 python -m uvicorn src.api.main:app --reload --port 8000
 
 # When you're ready to build Langflow flows (docs/LANGFLOW_SETUP.md):
@@ -180,10 +183,34 @@ Interactive API docs: `http://localhost:8000/docs`
 | POST   | `/api/v1/ingest`    | Validate, chunk, embed, and store a document (optional `chunking_strategy`) |
 | POST   | `/api/v1/query`     | Ask a natural-language question           |
 | GET    | `/api/v1/health`    | Health check                              |
-| GET    | `/api/v1/config`    | Active configuration (chunk size, models, thresholds) |
+| GET    | `/api/v1/config`    | Active configuration (chunk size, models, thresholds, retrieval mode) |
 | GET    | `/api/v1/strategies`| The 10 available chunking strategies, with descriptions and defaults |
 
 Full request/response examples: `docs/API_REFERENCE.md`.
+
+---
+
+## Retrieval Modes (HyDE)
+
+Set `RETRIEVAL_MODE` in `.env` (default `standard`):
+
+| Mode | What gets embedded for search | Extra cost |
+|---|---|---|
+| `standard` | The user's question | none |
+| `hyde` | A short policy-style passage the LLM writes for the question | One LLM call per query (~150 output tokens) |
+
+HyDE helps when users phrase questions in plain language but the policies use formal terms.
+The hypothetical passage is used **only to search**. It is never returned, never sent to the
+answer prompt, and never cited. Reranking and answering still use the original question and
+the real retrieved chunks. If the HyDE call fails or returns nothing, retrieval falls back to `standard`.
+
+```bash
+RETRIEVAL_MODE=hyde python -m uvicorn src.api.main:app --reload --port 8000
+curl http://localhost:8000/api/v1/config    # → "retrieval_mode": "hyde"
+```
+
+Re-check `SIMILARITY_THRESHOLD` before turning HyDE on in production, because passage embeddings
+score differently from short queries. Design, guarantees and evaluation plan: `docs/HYDE_EVALUATION.md`.
 
 ---
 

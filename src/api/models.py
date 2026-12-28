@@ -58,6 +58,7 @@ class ConfigResponse(BaseModel):
     llm_model: str
     top_k_results: int
     similarity_threshold: float
+    retrieval_mode: str
     allowed_categories: list[str]
     allowed_chunking_strategies: list[str]
 

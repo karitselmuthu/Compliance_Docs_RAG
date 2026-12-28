@@ -135,9 +135,10 @@ instead of hardcoding values.
   "chunk_size": 2000,
   "chunk_overlap": 300,
   "embedding_model": "text-embedding-3-small",
-  "llm_model": "claude-sonnet-4-6",
+  "llm_model": "gpt-6.3-astra",
   "top_k_results": 10,
   "similarity_threshold": 0.3,
+  "retrieval_mode": "standard",
   "allowed_categories": ["BILLING", "OPERATIONS", "REGULATORY", "PROCEDURE"],
   "allowed_chunking_strategies": ["fixed", "recursive", "semantic", "document", "agentic", "context", "sliding", "hierarchical", "late", "hybrid"]
 }
