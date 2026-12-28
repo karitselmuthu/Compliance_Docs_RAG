@@ -236,8 +236,9 @@ answer), full pipeline, `top_k=10`, threshold `0.3`.
 - **Cost:** about 5 s and one extra LLM call per query.
 
 **Recommendation:** keep `RETRIEVAL_MODE=standard` for this corpus. Re-run the evaluation when the corpus grows.
-If you turn HyDE on, give it its own threshold (about `0.45` on this set, which is the same set it was tuned on,
-so confirm it on held-out questions first).
+HyDE mode uses its own threshold, `HYDE_SIMILARITY_THRESHOLD` (default `0.45`, tuned on this same set, so confirm
+it on held-out questions as the corpus grows). That restores the safety net: 29/29 answerable questions kept,
+8/11 unanswerable stopped.
 
 Rerun: `.venv/bin/python evaluation/hyde/run_eval.py --ingest`. Full results, threshold sweep and design:
 `docs/HYDE_EVALUATION.md`.
