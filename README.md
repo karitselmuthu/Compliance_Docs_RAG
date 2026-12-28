@@ -7,7 +7,8 @@ A Retrieval-Augmented Generation (RAG) system for compliance documentation —
 billing policies, operational procedures, regulatory requirements — that
 answers natural-language questions with source-cited, hallucination-checked
 responses. Built on ChromaDB + OpenAI (embeddings and LLM), with optional
-Langflow flows on top of the REST API.
+Langflow flows on top of the REST API. Implements **16 RAG types** in one pipeline, each opt-in
+(see [RAG Types](#rag-types)).
 
 ![Architecture](docs/diagrams/architecture.png)
 
@@ -192,6 +193,38 @@ Full request/response examples: `docs/API_REFERENCE.md`.
 
 ---
 
+## RAG Types
+
+All 16 RAG types run in this one pipeline. Each is opt-in via `.env` or a request field, and every answer still
+passes the same guardrails (prompt rules, hallucination check, citations).
+
+![RAG types](docs/diagrams/rag-types.png)
+
+<sub>Source: [docs/diagrams/rag-types.html](docs/diagrams/rag-types.html)</sub>
+
+| Layer | # | RAG type | Enable |
+|---|---|---|---|
+| Conversation | 10 | Contextual retrieval | `session_id` on `/query` |
+| | 5 | Memory-augmented | `session_id` on `/query` |
+| Routing | — | Adaptive router | `RETRIEVAL_MODE=adaptive` |
+| | 2 | Agentic | `RETRIEVAL_MODE=agentic` |
+| | 16 | Multi-step | `RETRIEVAL_MODE=multi_step` |
+| Retrieval | 1 | Standard | default |
+| | 15 | HyDE | `RETRIEVAL_MODE=hyde` |
+| | 13 | Hybrid (BM25 rescue + RRF fusion) | rescue always on; `RETRIEVAL_MODE=hybrid` |
+| | 11 | Knowledge-enhanced | `KNOWLEDGE_EXPANSION=true` |
+| | 3 | Graph | `GRAPH_EXPANSION=true` |
+| | 7 | Federated (role-based) | `RETRIEVAL_MODE=federated` + `role` |
+| Sources | 12 | Domain-specific | compliance corpus (`data/raw`) |
+| | 6 | Multimodal | `python -m src.ingestion.multimodal <pdf>` |
+| | 8 | Streaming | `STREAMING_WATCH=true` |
+| | 9 | Open-domain QA | `OPEN_DOMAIN=fallback` |
+| Answer engine | 14 | Self-RAG | `SELF_RAG=true` |
+| | 4 | Modular | injectable `ComplianceEngine` steps |
+
+Modules, settings, design notes and benchmark commands: [docs/RAG_TYPES.md](docs/RAG_TYPES.md). Live benchmarks for
+the types added after the adaptive router are pending.
+
 ## Retrieval Modes (HyDE)
 
 ![HyDE retrieval flow](docs/diagrams/hyde-flow.png)
@@ -215,11 +248,6 @@ the real retrieved chunks. If the HyDE call fails or returns nothing, retrieval 
 RETRIEVAL_MODE=hyde python -m uvicorn src.api.main:app --reload --port 8000
 curl http://localhost:8000/api/v1/config    # → "retrieval_mode": "hyde"
 ```
-
-### RAG types
-
-All 16 RAG types are being built into this repo, each opt-in via `.env`. Status, modules and settings:
-[docs/RAG_TYPES.md](docs/RAG_TYPES.md).
 
 ### Evaluation results (2026-12-28)
 
