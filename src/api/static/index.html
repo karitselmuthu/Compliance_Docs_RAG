@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compliance Docs Chat</title>
+<style>
+  :root { --bg:#f7f7f8; --fg:#1f2328; --muted:#656d76; --line:#d0d7de; --me:#0969da; --card:#fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d1117; --fg:#e6edf3; --muted:#8d96a0; --line:#30363d; --me:#2f81f7; --card:#161b22; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg);
+         display:flex; flex-direction:column; height:100vh; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:baseline; }
+  header h1 { font-size:16px; margin:0; }
+  header small { color:var(--muted); }
+  header button { margin-left:auto; }
+  main { flex:1; overflow-y:auto; padding:20px; }
+  .msg { max-width:780px; margin:0 auto 16px; }
+  .msg.me .bubble { background:var(--me); color:#fff; margin-left:auto; width:fit-content; max-width:80%; }
+  .bubble { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; white-space:pre-wrap; }
+  .meta { color:var(--muted); font-size:13px; margin-top:6px; }
+  .badge { display:inline-block; padding:0 8px; border-radius:10px; font-size:12px; font-weight:600; border:1px solid currentColor; }
+  .HIGH { color:#1a7f37; } .MEDIUM { color:#9a6700; } .LOW { color:#cf222e; }
+  .warn { color:#cf222e; }
+  .ext { border-left:3px solid #9a6700; margin-top:8px; padding-left:10px; }
+  form { display:flex; gap:8px; padding:12px 20px; border-top:1px solid var(--line); max-width:820px; width:100%; margin:0 auto; }
+  textarea { flex:1; resize:none; font:inherit; padding:10px; border-radius:8px; border:1px solid var(--line);
+             background:var(--card); color:var(--fg); }
+  button { font:inherit; padding:8px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  button[type=submit] { background:var(--me); color:#fff; border-color:var(--me); }
+  button:disabled { opacity:.5; cursor:wait; }
+  a { color:var(--me); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Compliance Docs Chat</h1>
+  <small id="mode"></small>
+  <button id="reset" type="button">New chat</button>
+</header>
+<main id="log" aria-live="polite"></main>
+<form id="ask">
+  <label for="q" hidden>Question</label>
+  <textarea id="q" rows="2" placeholder="Ask about a company policy… (Enter to send, Shift+Enter for newline)" required></textarea>
+  <button type="submit">Send</button>
+</form>
+<script>
+const log = document.getElementById("log"), form = document.getElementById("ask"),
+      q = document.getElementById("q"), btn = form.querySelector("button");
+const newSession = () => crypto.randomUUID().replace(/-/g, "");  // matches session_id pattern ^[A-Za-z0-9_-]{1,64}$
+let session = newSession();
+
+fetch("/api/v1/config").then(r => r.json())
+  .then(c => document.getElementById("mode").textContent = `${c.retrieval_mode} · ${c.llm_model}`)
+  .catch(() => {});
+
+document.getElementById("reset").onclick = () => { session = newSession(); log.replaceChildren(); };
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;  // textContent only: never render model output as HTML
+  return e;
+}
+
+function add(who, text) {
+  const m = el("div", "msg " + who);
+  m.append(el("div", "bubble", text)); log.append(m); log.scrollTop = log.scrollHeight;
+  return m;
+}
+
+function render(m, d) {
+  m.querySelector(".bubble").textContent = d.response;
+  const meta = el("div", "meta");
+  meta.append(el("span", "badge " + d.confidence, d.confidence + " confidence"));
+  if (d.sources?.length) meta.append(" · Sources: " + d.sources.join(", "));
+  if (d.standalone_query && d.standalone_query !== d.query) meta.append(el("div", null, "Interpreted as: " + d.standalone_query));
+  for (const f of d.hallucination_flags || []) meta.append(el("div", "warn", "⚠ Unsupported: " + f));
+  if (d.external_answer) {
+    const x = el("div", "ext");
+    x.append(el("strong", null, "Web answer (not company policy)"), el("div", null, d.external_answer));
+    for (const s of d.external_sources || []) {
+      if (!/^https?:\/\//.test(s.url)) continue;
+      const a = el("a", null, s.title || s.url);
+      a.href = s.url; a.target = "_blank"; a.rel = "noopener";
+      const row = el("div"); row.append(a); x.append(row);
+    }
+    meta.append(x);
+  }
+  m.append(meta);
+}
+
+form.onsubmit = async e => {
+  e.preventDefault();
+  const text = q.value.trim();
+  if (!text) return;
+  add("me", text); q.value = ""; btn.disabled = true;
+  const m = add("bot", "Thinking…"), bubble = m.querySelector(".bubble");
+  try {
+    const r = await fetch("/api/v1/query", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: text, session_id: session }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail));
+    render(m, d);
+  } catch (err) {
+    bubble.textContent = "Error: " + err.message;
+    bubble.classList.add("warn");
+  } finally {
+    btn.disabled = false; q.focus(); log.scrollTop = log.scrollHeight;
+  }
+};
+
+q.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+});
+</script>
+</body>
+</html>
