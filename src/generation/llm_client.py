@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-from anthropic import Anthropic
+from openai import OpenAI
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from src.generation.prompt_builder import build_prompt
 from src.utils.config import settings
 from src.utils.logger import logger
 
-_client: Anthropic | None = None
+_client: OpenAI | None = None
 
 
-def _get_client() -> Anthropic:
+def _get_client() -> OpenAI:
     global _client
     if _client is None:
-        _client = Anthropic(api_key=settings.anthropic_api_key)
+        _client = OpenAI(api_key=settings.openai_api_key)
     return _client
 
 
@@ -23,14 +23,17 @@ def _get_client() -> Anthropic:
     reraise=True,
 )
 def _call_llm(system: str, user: str) -> str:
-    response = _get_client().messages.create(
+    # Some models only accept the default temperature, so send it only when set.
+    extra = {} if settings.llm_temperature is None else {"temperature": settings.llm_temperature}
+    response = _get_client().responses.create(
         model=settings.llm_model,
-        max_tokens=settings.llm_max_tokens,
-        temperature=settings.llm_temperature,
-        system=system,
-        messages=[{"role": "user", "content": user}],
+        instructions=system,
+        input=user,
+        max_output_tokens=settings.llm_max_tokens,  # includes reasoning tokens
+        store=False,  # don't retain compliance text on OpenAI's side
+        **extra,
     )
-    return "".join(block.text for block in response.content if block.type == "text")
+    return response.output_text
 
 
 def answer_query(query: str, chunks: list[dict]) -> dict:

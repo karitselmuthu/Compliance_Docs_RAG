@@ -10,14 +10,15 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # OpenAI: one key for both the LLM and embeddings
+    openai_api_key: str = ""
+
     # LLM
-    anthropic_api_key: str = ""
-    llm_model: str = "claude-sonnet-4-6"
-    llm_max_tokens: int = 2048
-    llm_temperature: float = 0.0
+    llm_model: str = "gpt-6.3-astra"
+    llm_max_tokens: int = 4096  # counts reasoning tokens too
+    llm_temperature: float | None = None  # None = model default; some models reject other values
 
     # Embeddings
-    openai_api_key: str = ""
     embedding_model: str = "text-embedding-3-small"
     embedding_dimension: int = 1536
 
