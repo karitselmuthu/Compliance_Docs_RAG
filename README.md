@@ -219,14 +219,17 @@ Live runs on the 10-policy synthetic set: 40 labeled questions (29 answerable, 1
 answer), full pipeline, `top_k=10`. Standard mode filters at `0.3`. HyDE was run first at `0.3`, then
 rerun at its own `HYDE_SIMILARITY_THRESHOLD=0.45`.
 
-| Metric | standard (0.3) | hyde (0.3) | hyde (0.45) |
-|---|---|---|---|
-| Recall@1 / MRR (answerable) | 1.00 / 1.000 | 1.00 / 1.000 | 1.00 / 1.000 |
-| Unanswerable correctly answered "Not found" | 11/11 | 11/11 | 11/11 |
-| …stopped by the similarity threshold | 7/11 | **0/11** | **8/11** |
-| Chunks sent to the LLM per answerable question (after top-5 rerank) | 3.6 | 5.0 | 1.7 |
-| Citations valid | 131/131 | 134/134 | 124/124 |
-| Retrieval latency p50 | 0.39 s | 5.43 s | 5.45 s |
+| Metric | standard (0.3) | hyde (0.3) | hyde (0.45) | hyde (0.45, `gpt-6-luna`) |
+|---|---|---|---|---|
+| Recall@1 / MRR (answerable) | 1.00 / 1.000 | 1.00 / 1.000 | 1.00 / 1.000 | 1.00 / 1.000 |
+| Unanswerable correctly answered "Not found" | 11/11 | 11/11 | 11/11 | 11/11 |
+| …stopped by the similarity threshold | 7/11 | **0/11** | **8/11** | 8/11 |
+| Chunks sent to the LLM per answerable question (after top-5 rerank) | 3.6 | 5.0 | 1.7 | 1.5 |
+| Citations valid | 131/131 | 134/134 | 124/124 | 147/147 |
+| Retrieval latency p50 | 0.39 s | 5.43 s | 5.45 s | **1.94 s** |
+
+The first three HyDE columns wrote passages with the answer model (`gpt-6.3-astra`). The last column uses a separate
+HyDE model, `gpt-6-luna` with reasoning effort `none` (`HYDE_MODEL`), on 41 questions. Answers still use `gpt-6.3-astra`.
 
 - **No retrieval gain here.** Standard mode already ranks the right policy first every time. With 10 short,
   distinct documents there is nothing left to improve.
@@ -238,7 +241,8 @@ rerun at its own `HYDE_SIMILARITY_THRESHOLD=0.45`.
   could push real answers below 0.45, and 0.45 was tuned on these same questions.
 - **Fabrication is contained.** One hypothetical invented a "seven-year" retention rule. It steered the search,
   but the final answer still came from real chunks only ("Not found").
-- **Cost:** about 5 s and one extra LLM call per query.
+- **Cost:** one extra LLM call per query. With `gpt-6-luna` that adds about 1.6 s (p50 1.94 s vs 0.33 s standard); with
+  the answer model it was about 5 s.
 
 **Recommendation:** keep `RETRIEVAL_MODE=standard` for this corpus. If you turn HyDE on, keep its separate
 `HYDE_SIMILARITY_THRESHOLD` (default `0.45`) and re-tune it on held-out questions as the corpus grows.

@@ -46,7 +46,8 @@ flowchart TD
 RETRIEVAL_MODE=hyde uvicorn src.api.main:app
 ```
 
-Cost: one extra LLM call per query (about 150 output tokens) before retrieval, which adds latency.
+Cost: one extra LLM call per query (about 150 output tokens) before retrieval. It uses its own model
+(`HYDE_MODEL`, default `gpt-6-luna` with reasoning effort `none`), which adds about 1.6 s at p50.
 
 ## Guarantees (enforced by tests)
 
@@ -170,7 +171,8 @@ Same corpus, questions and models. Standard mode is unchanged at 0.3.
 - **The margin is thin.** The weakest answerable question scored 0.47, only 0.02 above the cut-off. A larger or
   noisier corpus could push real answers below 0.45, so re-tune with held-out questions before relying on HyDE.
 - Run-to-run differences (citations 124 vs 134, confidence 6/22/12 vs 7/21/12) are LLM sampling noise.
-- HyDE still adds about 5 s per query and gives no ranking gain here, so the recommendation stands:
+- HyDE still adds about 5 s per query (at the time; about 1.6 s with `gpt-6-luna`, see "HyDE latency" below) and gives
+  no ranking gain here, so the recommendation stands:
   **standard mode for this corpus.**
 
 ## Live evaluation procedure
@@ -202,10 +204,13 @@ Very short questions embed weakly. "When is the backup register used?" scored 0.
 got "Not found" without reaching the LLM. Short answerable and unanswerable questions overlap in score ("Annual
 leave?" scores 0.327), so no single threshold separates them.
 
-**Rule:** for raw-question searches (standard mode, and HyDE after a generation failure), if nothing clears the
-threshold, the single best match is still kept when it scores at least `LEXICAL_RESCUE_FLOOR` (default 0.2) **and**
-shares a content word (4+ letters, not a stopword) with the question. HyDE passages are excluded because they share
-words with almost everything.
+**Rule (BM25 rescue):** for raw-question searches (standard mode, and HyDE after a generation failure), if nothing
+clears the threshold, the best **BM25** keyword match (`src/retrieval/bm25.py`) is still kept when its dense score is
+at least `LEXICAL_RESCUE_FLOOR` (default 0.2). BM25 weights rare words over common ones and folds plurals
+("employees" matches "employee"). HyDE passages are excluded because they share words with almost everything.
+Local Chroma has no sparse or hybrid search (its Search API is Chroma Cloud only), so BM25 runs in-process over a
+cached copy of the corpus that rebuilds after every upsert or delete. This replaced an earlier exact-word rule that
+required a shared 4+ letter word with the dense top hit.
 
 | Rule (standard mode) | Short answerable reaching the LLM | Labeled-set answerable | Unanswerable stopped before the LLM |
 |---|---|---|---|
@@ -218,6 +223,38 @@ recall unchanged, HyDE unaffected (still 8/11 stopped). The 3 unanswerable quest
 neighbouring policy on a shared word: overdraft limits ("accounts"), the interest rate on the "standard personal
 loan", and card fees ("credit"). The answer prompt returned "Not found" for each, so for those questions it is now the
 only safeguard.
+
+**BM25 results (41-question rerun plus short probes):**
+
+| Rule (standard mode) | Labeled: answerable reached / R@1 / unanswerable stopped | Short: answerable answered / unanswerable "Not found" / stopped before LLM |
+|---|---|---|
+| Exact-word rescue (previous) | 30/30 · 30/30 · 4/11 | 4/4 · — · 4/9 |
+| BM25 + RRF rank fusion, 0.7/0.3 to 0.9/0.1 (simulated, not adopted) | 30/30 · **29/30** · 3/11 | 5/5 · — · 5/9 |
+| **BM25 rescue, dense order kept (applied)** | **30/30 · 30/30 · 3/11** | **5/5 · 9/9 · 5/9** |
+
+Fusing BM25 into the ranking with RRF cost Recall@1 at every weighting tried. With 10 documents, one BM25 rank step
+moves the fused score more than the dense scores differ, so keyword rank overrode the better dense ordering on
+everyday-wording questions (e.g. "confidential file got leaked" ranked DAT-001 above SEC-001). BM25 is therefore used
+only to pick the rescue candidate. The live rerun answered 30/30 and returned "Not found" on 11/11 in both modes, with
+recall unchanged. BM25 rescued 4 questions; 3 of them were unanswerable (stopped before the LLM 3/11, was 4/11) and the
+LLM returned "Not found" for each. With a larger, overlapping corpus, RRF fusion may become worth re-testing.
+
+## HyDE latency
+
+The extra HyDE call was slow because the answer model (`gpt-6.3-astra`) is slow to write ~120 words: the
+reasoning-token count was 0 in every configuration. Timed on 6 real questions:
+
+| HyDE generation | p50 | max |
+|---|---|---|
+| `gpt-6.3-astra`, default effort, 4096-token cap (before) | 6.03 s | 7.02 s |
+| `gpt-6.3-astra`, effort `low`, 400-token cap | 5.73 s | 7.08 s |
+| **`gpt-6-luna`, effort `none`, 300-token cap (applied)** | **1.64 s** | 3.58 s |
+
+In the full rerun, HyDE retrieval latency dropped from 5.45 s to **1.94 s** p50 (p95 7.02 s to 2.67 s), with recall,
+"Not found" 11/11 and the 8/11 threshold stops unchanged. The luna passages read the same, and still invent details
+(e.g. "seven years" for loan records), which stay contained because the passage is only embedded. **The margin got
+thinner:** the weakest answerable HyDE score fell from 0.47 to 0.46, only 0.01 above the 0.45 cut-off. Re-tune
+`HYDE_SIMILARITY_THRESHOLD` if `HYDE_MODEL` changes, because the passage style moves the scores.
 
 ## Known limits / tuning knobs
 

@@ -33,9 +33,15 @@ class Settings(BaseSettings):
     # (tuned in docs/HYDE_EVALUATION.md). Not used when HyDE falls back to the raw query.
     hyde_similarity_threshold: float = 0.45
     # Short questions embed weakly: a correct top match can score below similarity_threshold.
-    # The best match is still kept if it scores at least this AND shares a word with the
-    # question. Raw-query searches only (not HyDE passages).
+    # If nothing clears it, the best BM25 keyword match is still kept when its dense score is
+    # at least this. Raw-query searches only (not HyDE passages).
     lexical_rescue_floor: float = 0.2
+
+    # HyDE passage generation: a small fast model is enough, since the passage is only embedded
+    # (never shown or cited). gpt-6-luna at effort "none" cut p50 from ~6.0 s to ~1.6 s.
+    hyde_model: str = "gpt-6-luna"
+    hyde_reasoning_effort: str | None = "none"  # None = model default
+    hyde_max_tokens: int = 300  # passage is 80-150 words
     # "standard" embeds the query; "hyde" embeds an LLM-written hypothetical passage
     retrieval_mode: Literal["standard", "hyde"] = "standard"
 

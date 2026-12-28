@@ -1,35 +1,28 @@
 from __future__ import annotations
 
-import re
-
 from src.embedding.vector_store import query_similar
+from src.retrieval import bm25
 from src.retrieval.hyde import hyde_search_text
 from src.utils.config import settings
 from src.utils.logger import logger
 
 
-# Question words too common to count as evidence that a chunk matches.
-_STOPWORDS = frozenset(
-    "what when where which whom whose does have must should would could will shall with from "
-    "that this there their they them into about after before under over your were been being "
-    "also only just than then some many much more most such each very".split()
-)
+def _bm25_rescue(hits: list[dict], query: str) -> list[dict]:
+    """Nothing cleared the threshold: keep the best BM25 keyword match if its dense score clears the floor.
 
-
-def _content_words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= 4 and w not in _STOPWORDS}
-
-
-def _lexical_rescue(hits: list[dict], query: str) -> list[dict]:
-    """Keep the best hit below the threshold if it is above the floor and shares a word with the query."""
-    # ponytail: exact-token overlap, no stemming ("employees" != "employee"); swap for BM25 hybrid if it misses.
-    if not hits or hits[0]["score"] < settings.lexical_rescue_floor:
+    Dense ordering is kept: on the evaluation set, fusing BM25 into the ranking (RRF, any weighting)
+    cost Recall@1, while BM25 as a rescue signal matched it (see docs/HYDE_EVALUATION.md).
+    """
+    keyword = bm25.scores(query)
+    if not keyword:
         return []
-    shared = _content_words(query) & _content_words(hits[0]["text"])
-    if not shared:
+    best_id = max(keyword, key=keyword.get)
+    # ponytail: the BM25 winner must also be in the dense top-k to have a dense score; outside it, no rescue.
+    hit = next((h for h in hits if h["id"] == best_id), None)
+    if hit is None or hit["score"] < settings.lexical_rescue_floor:
         return []
-    logger.info(f"Lexical rescue: kept top hit at {hits[0]['score']} (shared: {sorted(shared)})")
-    return hits[:1]
+    logger.info(f"BM25 rescue: kept {best_id} (dense {hit['score']}, bm25 {keyword[best_id]:.2f})")
+    return [hit]
 
 
 def retrieve(
@@ -82,7 +75,7 @@ def retrieve(
     # Filter by minimum similarity threshold
     kept = [h for h in hits if h["score"] >= threshold]
     if not kept and search_text == query:
-        kept = _lexical_rescue(hits, query)
+        kept = _bm25_rescue(hits, query)
     hits = kept
 
     logger.debug(
