@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pathlib import Path
+from typing import Literal
 
 
 class Settings(BaseSettings):
@@ -27,6 +28,8 @@ class Settings(BaseSettings):
     # Retrieval
     top_k_results: int = 10
     similarity_threshold: float = 0.3
+    # "standard" embeds the query; "hyde" embeds an LLM-written hypothetical passage
+    retrieval_mode: Literal["standard", "hyde"] = "standard"
 
     # API
     api_host: str = "0.0.0.0"
