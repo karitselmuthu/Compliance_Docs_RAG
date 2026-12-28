@@ -14,7 +14,14 @@ from src.utils.logger import logger
 async def lifespan(app: FastAPI):
     logger.info("Compliance_Docs_RAG starting up...")
     settings.ensure_dirs()
+    watcher_stop = None
+    if settings.streaming_watch:
+        from src.ingestion.watcher import start_background
+        _, watcher_stop = start_background()
+        logger.info(f"Streaming: watching {settings.raw_pdf_dir} every {settings.streaming_interval_seconds}s")
     yield
+    if watcher_stop:
+        watcher_stop.set()
     logger.info("Compliance_Docs_RAG shutting down.")
 
 

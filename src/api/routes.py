@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import traceback
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException
 
@@ -112,7 +113,9 @@ async def ingest_document(req: IngestRequest):
         chunks = chunk_document_with_strategy(doc, req.chunking_strategy, req.chunk_size, req.chunk_overlap)
     else:
         chunks = chunk_document(doc)
+    ingested_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for chunk in chunks:
+        chunk.metadata["ingested_at"] = ingested_at  # freshness, for streaming re-indexing
         chunk.metadata["category"] = req.category
         chunk.metadata["effective_date"] = req.effective_date
         chunk.metadata["version"] = req.version
